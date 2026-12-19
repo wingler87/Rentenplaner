@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rentenplaner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#b8f5d0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rentenplaner">
+<meta name="claude:search" content="Ein Rentenplaner, der mit einer historischen Simulation auf monatlichen US-Daten seit 1871 berechnet, wie viel man im Ruhestand monatlich ausgeben kann, nach Steuern und Krankenversicherung. Vier Reiter: Ergebnis mit großer Zahl und drei Reglern, Strategien mit ihrem Effekt in Euro, Vergleich von Varianten und Jahrescheck, sowie Themenkarten für die eigenen Angaben. Ähnlich einem Entnahmerechner oder FIRE-Rechner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a calm money tool for a household, plain words first, detail on request
+   IDEA a pension statement card: one big number, everything else one tap deeper
+   PICTURE fan of historical depot paths beside the result field
+   COLOUR white/black plus one mint field; night black with mint ink
+   TYPE Space Grotesk 700 for figures and titles + Inter
+   LAYOUT tabs on top; result field left, chart right; phones stack number, chart, controls */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#0b0b0b,#f2f2f2);--soft:light-dark(#5c5c5c,#a8a8a8);--rule:light-dark(#e3e3e3,#262626);--card:light-dark(#f6f6f5,#111);--field:light-dark(#b8f5d0,#07170f);--fink:light-dark(#06120b,#b8f5d0);--band:light-dark(rgba(60,200,130,.28),rgba(184,245,208,.22));--up:light-dark(#0b7a43,#6fe3a4);--down:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(22px,2.6vw,30px);font-weight:700;margin-bottom:6px}
+h3{font-size:19px;font-weight:700}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(5vw,16px)}
+.muted{color:var(--soft)}
+.small{font-size:14px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,label:focus-within{outline:3px solid #2fbf71;outline-offset:2px}
+.fig{position:relative;min-height:320px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--soft);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.money{display:flex;align-items:center;gap:6px;border:1.5px solid currentColor;border-radius:10px;padding:0 10px;height:44px;background:color-mix(in srgb,var(--bg) 55%,transparent)}
+.money input,.money select{border:0;background:transparent;color:inherit;font:600 16px Inter,sans-serif;width:100%;outline:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding-top:22px;padding-bottom:10px}
+.top h1{font-size:clamp(28px,3.6vw,40px)}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+.tabs nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs a{flex:none;display:inline-flex;align-items:center;min-height:48px;padding:0 14px;color:var(--soft);font-weight:600;text-decoration:none;border-bottom:3px solid transparent}
+.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink)}
+@media(max-width:440px){.tabs nav{gap:0}.tabs a{padding:0 9px;font-size:15px}.lng{display:none}.scen{padding:10px 12px;gap:8px}}
+.panel{padding-block:clamp(18px,3vw,34px)}
+.panel[hidden]{display:none}
+.tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;border:1px solid var(--rule);margin-left:8px;vertical-align:middle;font-weight:500}
+</style>
+<header class="wrap top">
+  <h1>Rentenplaner <span class="tag" id="sampleTag">Beispielzahlen</span></h1>
+  <button id="startWiz" type="button">Mit eigenen Zahlen starten</button>
+</header>
+<div class="tabs"><nav class="wrap" aria-label="Bereiche">
+  <a href="#ergebnis" data-tab="ergebnis">Ergebnis</a>
+  <a href="#strategien" data-tab="strategien">Strategien</a>
+  <a href="#vergleichen" data-tab="vergleichen">Vergleichen</a>
+  <a href="#angaben" data-tab="angaben"><span class="lng">Meine&nbsp;</span>Angaben</a>
+</nav></div>
+
+<!-- ERGEBNIS -->
+<style>
+.scen{border:1px solid var(--rule);border-radius:16px;padding:12px 14px;margin-bottom:16px;display:grid;gap:10px}
+.scenhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.scenhead .io{display:flex;gap:6px}
+.scenhead .io button,.filebtn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.filebtn.sm{border-width:1.5px}
+.scenhead .sl{font:700 17px "Space Grotesk",Inter,sans-serif}
+.scenhead a{color:var(--soft)}
+.scenlist{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}
+.scenlist button{flex:none;min-height:40px;padding:0 14px;font-size:14px;background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+.scenlist button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.scenlist button small{font-weight:400;opacity:.75;margin-left:6px}
+.scensave{display:flex;flex-wrap:wrap;gap:8px}
+.scensave .money{border-color:var(--rule);flex:1 1 150px;height:40px}
+.scensave .money input{font-weight:500}
+.scensave button{min-height:40px;font-size:14px}
+.first{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.hero{background:var(--field);color:var(--fink);padding:clamp(20px,3vw,36px);display:flex;flex-direction:column;gap:14px;border-radius:18px 0 0 18px}
+.hero .lab{font-weight:600;font-size:16px}
+.hero .num{font-size:clamp(52px,7vw,84px);font-weight:700;white-space:nowrap}
+.hero .verdict{font-size:17px;font-weight:600}
+.hero .sub{font-size:14px;opacity:.85}
+.ctl label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
+.ctl output{font-weight:700}
+input[type=range]{width:100%;accent-color:var(--fink);height:40px;margin:0}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1.5px solid currentColor;border-radius:12px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:inherit;padding:0 4px;font-size:14px;min-height:42px}
+.seg button+button{border-left:1px solid color-mix(in srgb,currentColor 35%,transparent)}
+.seg button[aria-pressed=true]{background:var(--fink);color:var(--field)}
+.two-ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.chartbox{padding:clamp(16px,2.5vw,30px);border:1px solid var(--rule);border-left:0;border-radius:0 18px 18px 0;display:flex;flex-direction:column}
+.chartbox .fig{flex:1;min-height:340px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:10px;margin-right:6px;vertical-align:middle;border-radius:2px}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
+.status a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--rule);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px}
+.status a b{margin-left:4px}
+.glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px;margin-top:14px}
+.glance div{border-top:2px solid var(--ink);padding-top:8px}
+.glance b{display:block;font:700 24px "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.more{margin-top:26px;border-top:1px solid var(--rule)}
+.more>summary{cursor:pointer;font:700 19px "Space Grotesk",Inter,sans-serif;min-height:52px;display:flex;align-items:center}
+.more h3{margin:22px 0 4px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px 20px}
+.facts div{border-top:1px solid var(--rule);padding-top:8px}
+.facts b{display:block;font:700 22px "Space Grotesk",Inter,sans-serif}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:600;font-size:14px;color:var(--soft)}
+td.ok{background:var(--field);color:var(--fink);font-weight:600}
+tr.cur td{font-weight:700}
+.leg2{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin-top:8px}
+.leg2 i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px}
+.notes li{margin-bottom:6px}
+@media(max-width:860px){.first{grid-template-columns:minmax(0,1fr)}.hero{border-radius:18px 18px 0 0}.chartbox{border-left:1px solid var(--rule);border-top:0;border-radius:0 0 18px 18px}}
+@media(max-width:420px){.two-ctl{grid-template-columns:minmax(0,1fr)}.seg button{font-size:13px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 4px}}
+</style>
+<main>
+<section class="wrap panel" id="p-ergebnis">
+  <div class="scen" aria-label="Szenarien">
+    <div class="scenhead"><span class="sl">Szenarien</span><div class="io"><button id="sExp" type="button" class="ghost">Exportieren</button><label class="filebtn sm" for="sImp">Importieren</label><input id="sImp" type="file" accept=".json,application/json" hidden></div></div>
+    <div class="scenlist" id="scenList"></div>
+    <div class="scensave"><div class="money"><input id="sName" type="text" maxlength="40" placeholder="Name, z. B. Rente mit 63" aria-label="Name des Szenarios"></div><button id="sSave" type="button">Speichern</button><button id="sUpd" type="button" class="ghost" hidden></button></div>
+    <div class="small muted" id="sMsg" aria-live="polite">Exportieren speichert deine Angaben und alle Szenarien als Datei; Importieren lädt so eine Datei wieder. Zum Vergleichen und Löschen: <a href="#vergleichen">Szenarien vergleichen</a>.</div>
+  </div>
+  <div class="first" aria-live="polite">
+    <div class="hero">
+      <div class="lab" id="heroLab">Du kannst ab 60 monatlich ausgeben</div>
+      <div class="num" id="heroNum">–</div>
+      <div class="verdict" id="verdict"></div>
+      <div class="sub" id="earliest"></div>
+      <div class="ctl two-ctl">
+        <div><label for="qRetire">Aufhören zu arbeiten mit <output id="qRetireOut">60</output></label><input type="range" id="qRetire" min="40" max="80" step="1"></div>
+        <div><label for="qGoal">Wunschbudget im Monat</label><div class="money"><input id="qGoal" type="number" inputmode="numeric" step="100" min="0"><span>€</span></div></div>
+      </div>
+      <div class="ctl"><label>Wie sicher soll es sein? <span class="sub" style="font-weight:400">So viele historische Verläufe hätten gereicht</span></label><div class="seg" id="seg" role="group" aria-label="Sicherheit"></div></div>
+      <div class="sub" id="heroNote"></div>
+    </div>
+    <div class="chartbox">
+      <h2>So entwickelt sich dein Vermögen</h2>
+      <div class="muted small">Depot in heutiger Kaufkraft nach Alter, über alle historischen Verläufe seit 1871.</div>
+      <div class="fig"><svg id="fan" role="img" aria-label="Fächer der Depotverläufe"></svg></div>
+      <div class="legend"><span><i style="background:var(--band)"></i>8 von 10 Verläufen</span><span><i style="background:var(--ink);height:3px"></i>Mittlerer Verlauf</span><span><i style="border-top:2px dashed var(--ink);height:0"></i><span id="worstLeg">Schlechtester Start</span></span></div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="glance" id="glance"></div>
+
+  <details class="more" id="moreDetails">
+    <summary>Mehr Details</summary>
+    <h3>Woher das Monatsbudget kommt</h3>
+    <p class="muted small" style="margin:0">Je Lebensjahr ab Ausstieg, mittlerer Verlauf. Unter der Nulllinie steht, was vorher abgeht.</p>
+    <div class="fig" style="min-height:280px"><svg id="flow" role="img" aria-label="Zusammensetzung des Monatsbudgets"></svg></div>
+    <div class="leg2" id="leg2"></div>
+    <h3>Ab wann reicht es?</h3>
+    <p class="muted small" style="margin:0 0 8px">Monatsbudget in Euro nach Ausstiegsalter und Sicherheit. Grün: Wunschbudget gedeckt.</p>
+    <div class="scroll"><table id="matrix"></table></div>
+    <h3>Was jeder historische Startmonat erlaubt hätte</h3>
+    <p class="muted small" style="margin:0">Unter der gestrichelten Linie hätte dein Wunschbudget nicht gereicht.</p>
+    <div class="fig" style="min-height:240px"><svg id="hist" role="img" aria-label="Budget je Startmonat"></svg></div>
+    <h3>Weitere Kennzahlen</h3>
+    <div class="facts" id="facts"></div>
+  </details>
+</section>
+
+<!-- STRATEGIEN -->
+<style>
+.strat{display:grid;gap:10px;margin-top:14px}
+.st{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;border:1px solid var(--rule);border-radius:14px;padding:14px 16px}
+.st.on{border:2px solid var(--ink);background:var(--card)}
+.st h3{font-size:18px}
+.st p{margin:2px 0 0;font-size:15px;color:var(--soft);max-width:70ch}
+.eff{font:700 20px "Space Grotesk",Inter,sans-serif;white-space:nowrap;text-align:right}
+.eff.up{color:var(--up)}.eff.down{color:var(--down)}
+.eff small{display:block;font:500 13px Inter,sans-serif;color:var(--soft)}
+.st .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.st .acts button{min-height:38px;font-size:14px}
+.params{display:flex;flex-wrap:wrap;gap:10px;grid-column:1/-1}
+.params label{font-size:13px;color:var(--soft);display:block}
+.params .money{height:40px;border-color:var(--rule);width:9.5em}
+.hint{font-size:13px;color:var(--soft)}
+@media(max-width:520px){.st{grid-template-columns:minmax(0,1fr)}.eff{text-align:left}}
+</style>
+<section class="wrap panel" id="p-strategien" hidden>
+  <h2>Welche Strategie passt zu dir?</h2>
+  <p class="muted" style="margin:0;max-width:72ch">Jede Zeile zeigt, wie sich dein Monatsbudget ändert, wenn du die Strategie zusätzlich nutzt. Antippen übernimmt sie, du kannst mehrere kombinieren.</p>
+  <div class="strat" id="strat"></div>
+  <h2 style="margin-top:34px">Stresstest: Was, wenn Aktien künftig weniger bringen?</h2>
+  <p class="muted" style="margin:0;max-width:72ch">Die Rechnung nutzt US-Aktien seit 1871, den erfolgreichsten Markt der Welt. Weltweit lag die Rendite niedriger. Der Stresstest zieht den Abstand jedes Jahr ab.</p>
+  <div class="strat" id="stress"></div>
+</section>
+
+<!-- VERGLEICHEN -->
+<style>
+.vsave{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 18px}
+.vsave .money{border-color:var(--rule);min-width:min(320px,100%);flex:1 1 260px}
+.vsave .money input{font-weight:500}
+.vrows{display:grid;border-top:1px solid var(--rule)}
+.vrow{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2fr) minmax(0,.8fr) 170px;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+.vrow.head{font-size:14px;color:var(--soft);padding:8px 0}
+.vrow.cur{background:color-mix(in srgb,var(--field) 45%,transparent);padding-inline:10px;margin-inline:-10px}
+.vname{font-weight:600}
+.vdiff{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.vdiff span{font-size:13px;border:1px solid var(--rule);border-radius:999px;padding:1px 8px;white-space:nowrap;color:var(--soft)}
+.vbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.vbar .tr{height:14px;background:var(--rule);border-radius:3px;position:relative}
+.vbar .tr i{position:absolute;inset:0 auto 0 0;background:var(--fink);border-radius:3px}
+.vbar .tr b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--down)}
+.vbar .val{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vact{display:flex;gap:6px}
+.vact button{min-height:36px;padding:0 12px;font-size:14px}
+.chk{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(16px,3vw,32px);align-items:start}
+.chkin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.chkin label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.chkin .money{border-color:var(--rule)}
+.chkres{background:var(--field);color:var(--fink);padding:18px 20px;border-radius:14px}
+.chkres b{display:block;font:700 clamp(32px,4vw,44px)/1.1 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+@media(max-width:760px){.vrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vrow.head{display:none}.vrow>div:nth-child(1),.vrow>div:nth-child(2){grid-column:1/-1}.vrow [data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--soft)}.vbar::before{grid-column:1/-1}.vrow>div:last-child:empty{display:none}}
+@media(max-width:860px){.chk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.chkin{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<section class="wrap panel" id="p-vergleichen" hidden>
+  <h2>Szenarien vergleichen</h2>
+  <p class="muted" style="margin:0;max-width:72ch">Speichere deine aktuellen Angaben als Szenario, ändere etwas und vergleiche. Die rote Marke ist das jeweilige Wunschbudget. <span id="vSampleNote"></span></p>
+  <div class="vsave"><div class="money"><input id="vName" type="text" maxlength="40" placeholder="Name, z. B. Rente mit 63" aria-label="Name des Szenarios"></div><button id="vSave" type="button">Aktuelle Angaben speichern</button></div>
+  <div class="vrows" id="vrows"><div class="vrow"><div class="muted">Szenarien werden berechnet …</div></div></div>
+
+  <h2 style="margin-top:38px">Jahrescheck im Ruhestand</h2>
+  <p class="muted" style="margin:0 0 14px;max-width:72ch">Einmal im Jahr den aktuellen Depotstand eintragen. Der Planer rechnet neu, wie viel ab jetzt drin ist.</p>
+  <div class="chk">
+    <div>
+      <div class="chkin">
+        <div><label for="cAge">Alter heute</label><div class="money"><input id="cAge" type="number" inputmode="numeric" min="18" max="100"><span>J.</span></div></div>
+        <div><label for="cDep">Depot heute</label><div class="money"><input id="cDep" type="number" inputmode="numeric" min="0" step="1000"><span>€</span></div></div>
+        <div><label for="cBas">Davon eingezahlt</label><div class="money"><input id="cBas" type="number" inputmode="numeric" min="0" step="1000"><span>€</span></div></div>
+      </div>
+      <div style="margin-top:12px"><button id="cRun" type="button">Neu berechnen</button></div>
+      <p class="muted small" style="margin:10px 0 0" id="cHint"></p>
+    </div>
+    <div class="chkres" aria-live="polite" id="cRes"><span>Ab jetzt drin</span><b id="cNum">–</b><span id="cTxt">Depotstand eintragen und „Neu berechnen“ tippen.</span></div>
+  </div>
+</section>
+
+<!-- MEINE ANGABEN -->
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17em),1fr));gap:12px;margin-top:14px}
+.card{border:1px solid var(--rule);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.card.off{border-style:dashed}
+.card .sum{color:var(--soft);font-size:15px;flex:1}
+.card.off .sum{font-style:italic}
+.card button{align-self:flex-start;min-height:38px;font-size:14px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+.evlist{display:grid;gap:8px;margin-top:8px}
+.ev{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1.3fr) repeat(3,minmax(0,.8fr)) auto;gap:8px;align-items:end;border:1px solid var(--rule);border-radius:12px;padding:10px}
+.ev label{display:block;font-size:13px;color:var(--soft)}
+.ev input,.ev select{width:100%;height:40px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);font:16px Inter,sans-serif;padding:0 8px}
+.ev button{min-height:40px;padding:0 12px;font-size:14px}
+details.plain{border-top:1px solid var(--rule);padding:12px 0;margin-top:24px}
+details.plain summary{cursor:pointer;font-weight:600;min-height:32px}
+@media(max-width:760px){.ev{grid-template-columns:repeat(3,minmax(0,1fr))}.ev>div:first-child{grid-column:1/-1}}
+</style>
+<section class="wrap panel" id="p-angaben" hidden>
+  <h2>Meine Angaben</h2>
+  <p class="muted" style="margin:0;max-width:72ch">Jede Karte lässt sich einzeln ändern. Gestrichelte Karten sind nicht angegeben; tippe darauf, wenn sie auf dich zutreffen.</p>
+  <div class="tools"><button class="ghost" id="restartWiz" type="button">Assistent neu starten</button></div>
+  <div class="cards" id="cards"></div>
+  <h3 style="margin-top:26px" id="evh">Größere Ausgaben und Einnahmen</h3>
+  <p class="muted small" style="margin:0">In heutiger Kaufkraft. Minus für Ausgaben (Auto, Studium der Kinder), Plus für Einnahmen (Erbe). <span id="evSample"></span></p>
+  <div id="evList" class="evlist"></div>
+  <div style="margin-top:8px"><button class="ghost" id="evAdd" type="button">Hinzufügen</button></div>
+
+  <h3 style="margin-top:30px">Speichern, teilen, übernehmen</h3>
+  <p class="muted small" style="margin:4px 0 8px;max-width:72ch"><span id="syncState">Gespeichert in diesem Browser.</span> <span id="shareNote">Über „Teilen“ oben auf der Seite kannst du den Planer deiner Partnerin oder deinem Partner mit Bearbeitungsrecht freigeben; dann seht ihr denselben Plan. Wer nur lesen darf, sieht eure Zahlen nicht.</span></p>
+  <div class="tools">
+    <button class="ghost" id="dlReport" type="button">Bericht herunterladen</button>
+    <button class="ghost" id="dlJson" type="button">Sicherung herunterladen</button>
+    <label class="filebtn" for="upJson">Sicherung laden</label><input id="upJson" type="file" accept=".json,application/json" hidden>
+    <label class="filebtn" for="upDepot">Depotwerte aus Datei</label><input id="upDepot" type="file" accept=".csv,.json,.txt" hidden>
+  </div>
+  <p class="muted small" style="margin:0;max-width:72ch" id="ioMsg">Depotwerte aus Datei: eine CSV-Datei, etwa aus deinem Depot-Monitor, mit einer Spalte für den aktuellen Wert und, wenn vorhanden, für den Einstandswert. Alle Zeilen werden addiert.</p>
+
+  <details class="plain">
+    <summary>Wie gerechnet wird und was fehlt</summary>
+    <ul class="notes muted" id="notes"></ul>
+  </details>
+</section>
+</main>
+
+<!-- Dialog für Assistent und Themen -->
+<style>
+dialog{border:0;padding:0;width:min(560px,calc(100vw - 24px));border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.wz{padding:clamp(20px,4vw,32px);display:grid;gap:16px}
+.dots{display:flex;gap:6px}
+.dots i{flex:1;height:4px;border-radius:2px;background:var(--rule)}
+.dots i.on{background:var(--ink)}
+.wz h3{font-size:clamp(23px,4vw,28px)}
+.wz .help{color:var(--soft);font-size:15px;margin:-6px 0 0}
+.fld label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.fld .money{border-color:var(--ink);height:50px}
+.fld .money input,.fld .money select{font-size:18px}
+.checks{display:grid;gap:8px}
+.checks label{display:flex;gap:12px;align-items:center;min-height:48px;border:1px solid var(--rule);border-radius:12px;padding:0 14px;font-weight:500;cursor:pointer}
+.checks input{width:22px;height:22px;accent-color:var(--ink)}
+.wznav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+</style>
+<dialog id="wiz" aria-labelledby="wzQ"><form class="wz" id="wzForm" method="dialog"></form></dialog>
+<script>
+const RET=[-1175,1425,7155,5423,1190,-1418,3352,-920,-6181,1561,351,2989,863,2199,944,440,243,1348,-1481,-1993,3108,-2807,4435,1282,-944,-283,-868,2968,2129,326,532,-7109,-5958,169,7460,4423,3594,-885,-641,-1200,2544,-145,1610,2181,2028,2372,-55,606,381,1922,1015,-820,261,828,149,574,-1015,3052,1496,3483,1906,332,-2315,440,2652,-602,-4389,-6390,-1682,-2068,-1631,-1874,-2744,121,-9128,-1049,-1136,4214,11883,7950,2720,992,202,3536,-592,4556,4310,4181,4887,1295,-1468,2472,351,1344,2177,2944,2935,-132,4978,4922,2028,1293,1138,518,5435,307,-2758,1176,2096,1246,2017,-4813,2888,4993,3984,-775,3290,4523,3490,7380,-913,1499,-994,5980,1596,-4136,-3876,-2568,-2154,2063,-2484,-1054,-2701,288,-411,-1698,-910,7015,2563,4164,-1337,-2986,1986,-57,-2751,2722,3487,-237,4425,936,-4064,2585,-2219,3113,-2760,-2481,3231,136,-2000,-5586,-3509,1748,6873,-1596,-1559,798,1458,-1709,2549,3139,-883,1737,2486,3080,6108,322,6268,5726,-2687,2772,2305,-583,298,884,6223,684,-204,2959,2881,2807,-3399,-3099,-1616,2685,2627,2055,-1333,-986,-3253,211,-4063,1051,-2468,67,910,-3399,2028,2902,-1487,1721,2526,2852,-1292,-2880,-1540,6032,2666,-456,173,5641,2045,-1687,1673,1434,-1481,-584,-1368,4006,-774,-407,2431,3251,-386,-388,-5449,-2544,-4167,-4684,-1946,6970,332,-2573,2426,1218,746,-119,3739,9911,344,26,3397,4836,517,4123,1579,339,-197,-2291,404,-2145,2365,-2531,-1895,-1573,-2535,-908,1552,-7267,-1882,-6490,2050,3444,2036,4730,-1670,1162,3221,6422,1774,-3288,-922,-1632,1280,669,60,416,851,-756,-1003,411,424,4356,1009,2085,3320,969,-1115,-3029,-4277,699,6017,-1220,2835,1468,-54,-6125,-5313,5650,-390,4140,-3309,3303,-592,598,-1218,2308,5025,4801,2123,2202,-1454,-3216,2473,3053,-1375,-4204,-1389,-45,11470,2220,4055,116,-1782,3619,4938,7906,1213,1693,216,-3905,-3353,2450,1418,-4469,-1494,988,-7724,1620,950,1107,1587,-2088,-1502,-795,2926,-3109,5234,8215,7793,1936,4254,3935,10029,-4723,10294,-7509,395,-1325,-797,1186,-2393,3641,1191,449,2574,-1155,-1369,2581,4136,-571,-9184,-342,-3004,4217,-264,-253,-3739,713,-5155,-4201,-2796,-3166,-1613,1902,5080,-225,-4455,1329,4025,623,581,4570,2652,3541,6239,3387,1299,2495,4697,4370,-925,-3590,1489,3450,2904,1713,1702,-1316,1551,3747,-426,-2158,-1057,-3366,1633,1052,5319,2319,-4787,1231,-1576,-1515,-4830,-8448,888,-5064,-3834,4273,-7061,-590,-11257,-1306,7998,5909,-1987,4638,4684,5878,593,3052,4731,-673,494,6102,1510,1828,-3577,1749,2709,2694,1042,1786,1797,-598,-1209,-1145,622,-887,-3206,914,-2901,618,-3548,-4638,3922,2153,8156,2373,-2374,2864,5462,-1849,3305,2577,2417,-1138,-7303,-6054,1028,5607,1877,-451,-1526,1227,553,307,1353,518,1755,-115,201,-713,-2189,-1442,-3118,-1449,341,-1268,-5535,819,3159,406,-2696,-3028,1376,4602,2815,-1425,-937,67,-25,-6023,-1487,477,1467,-518,-2884,2245,123,4092,6915,-2872,1577,67,4688,4138,4915,2883,589,-2154,-1000,-870,-1607,1681,467,-948,286,2665,1720,967,-4399,-2709,-7517,3638,-5689,-4351,1031,-661,-3857,-6336,-6155,-7608,-4027,4585,3101,-562,-1612,1791,-521,-1179,-360,-1771,2940,1271,-2581,-32,2854,2377,2033,6194,3190,774,-7840,1515,3855,-4593,-4519,-2576,-8715,6487,-3249,-7144,-2616,904,-993,5681,1178,-4051,-6498,7241,3147,-1422,2155,5976,-6907,-255,-612,4275,1957,6565,4691,2764,2722,5525,6581,4382,-468,586,5495,3070,2050,-5084,-342,2457,4749,2077,-3618,-4252,-3877,-3968,1627,568,-1508,3535,3918,3791,1542,-839,-1209,173,2419,4541,4544,-1061,-1383,6085,5256,4585,1876,-2754,-30,3070,1071,2055,1786,2743,3727,1801,2606,1926,558,-5857,-2900,1722,5812,5851,4993,1361,-2392,1163,2706,899,2962,2556,2878,3272,547,4404,6340,5450,-1734,3250,2718,768,331,5746,6662,2834,-4007,1091,3591,6133,2953,7082,1284,7693,811,2651,288,1198,1604,7938,5957,4244,-10325,-26191,4980,2422,7264,4738,6060,-5093,-9232,-576,-295,-261,-12846,-6231,-4440,4859,9516,3037,-8493,-7973,-1390,3857,-2485,-13798,-12165,3443,-17539,1231,1371,1863,-22672,-10020,-11747,6184,52474,11190,-12564,419,-1897,6191,-9868,1130,11243,29318,16657,5150,-5364,-484,-9377,2801,2322,6085,6939,-4799,2019,-9827,944,-4355,-3515,-3450,1958,3211,1813,-1072,-3330,-5930,7155,8266,4934,5599,7105,2433,2986,8916,294,5822,6032,3159,415,-5020,3816,5470,1567,1444,5550,3102,-1400,2725,3302,-476,-6285,-4752,-3338,5660,1437,-14353,-14098,-7633,-332,4691,-1106,-6019,-4123,2276,2934,20486,1058,-4084,12414,466,-2550,-1162,258,267,-11605,4096,2172,2836,-1067,8693,2108,-1408,-1973,570,-941,-145,1420,-13341,-8746,4611,2650,4758,1466,2850,-4274,720,-5724,464,-3228,-2271,1982,5712,-1267,-473,-4697,-4706,-6489,1309,-3096,-5953,-4053,621,5748,3745,-561,1662,6675,1547,458,6504,6434,2200,2594,3767,2180,3061,-3987,1964,-500,-4206,1770,3666,-244,3240,-1872,2203,4545,2437,-1056,-1225,2884,-284,2024,3384,3733,315,2901,3579,1058,-1695,707,7180,4514,3606,1464,4299,1141,-3741,6189,-25,-1405,-7962,-3572,-15261,-3759,-2360,2432,920,4270,-5432,-3298,-1362,3448,5732,-2871,-4294,3027,-1160,-2390,-2120,-3635,2354,6369,4889,3719,-3162,-2887,-678,3611,-4317,256,2053,-2515,1491,-7,237,-5311,7160,3733,1445,4012,1519,4117,3067,2523,946,3386,3476,1735,-7885,5760,3682,3870,-30,-1008,6312,3091,-1496,1926,240,-1145,2367,4965,2345,-353,-2994,3222,3834,-582,750,-177,460,2855,2593,881,-1109,-1611,3667,4509,1369,-399,578,-4473,624,-3469,1914,524,-4107,3133,3090,1837,3024,2676,2582,4840,4034,1223,4457,2394,3123,2711,4302,5346,2169,3705,-436,3808,-79,6145,7242,-299,4427,-4725,7066,1615,-2388,949,7206,1106,-3198,-995,4977,81,-3443,-1314,-712,1440,-1863,-4342,1255,2276,3788,1591,1599,-5205,-3739,-5897,-2146,318,1613,702,1708,547,3558,2735,2715,4414,2944,4359,2970,2516,3895,-923,2806,1585,1765,-948,3871,-319,-4032,-164,669,3463,-1150,-3937,-1078,1240,-625,3637,-2196,1491,-2721,-2334,3541,2691,5427,4374,3397,2919,1263,-1080,-694,4186,-873,1343,4772,1163,-3487,1571,341,-3266,-7185,-11413,2378,3023,-920,-2856,7201,4624,4147,1596,-436,4978,2270,-111,-1544,3031,2894,174,-307,2062,3330,1480,2071,1693,1220,-672,3627,-907,1638,1970,613,-1490,2821,975,15,1234,1733,-5112,103,2119,3596,2173,1076,-525,1980,-1053,-4162,2681,-5008,-866,-289,-6346,-3225,-1169,5316,716,4130,3730,2323,1684,1750,-1289,1687,1548,1351,-200,-3169,2808,-604,-4537,-1846,7349,2260,2347,-524,-2214,3213,2135,1498,1000,-4255,-796,-2729,1711,3229,-5491,-4726,-823,357,803,459,-5531,-852,-3706,1478,-3506,-11429,-784,7,3256,5779,1969,-299,6620,4111,3890,2575,3415,-1599,-2323,-708,-1758,2486,-2104,-4372,6642,4423,1593,2372,1015,-1014,275,-979,3537,-1445,-57,5006,2071,752,-4001,-2257,-2310,-3236,-2655,982,-3380,1770,3321,-7462,-7410,827,-3713,3262,-5213,-3907,-363,-12065,-4920,-11081,1375,2938,-6816,8216,9963,4575,1103,6111,2127,-680,-7168,-1397,4398,1304,-1536,9348,3805,622,735,-1089,368,2126,-1080,2082,-3610,-538,3430,-1047,-3360,-726,-2017,-433,235,784,-2399,-1497,-2515,492,-402,-4009,-1602,-525,4010,4523,-407,-823,6840,-355,-3643,-5859,1471,3270,-2202,1315,1270,-3128,1284,311,4018,452,-4124,-1242,3315,1852,2940,-10144,-2260,4009,5700,4969,2759,1979,2350,3758,-2160,-795,-4063,3437,612,-2384,-33,-3086,38,-9188,1509,2714,856,-5107,-2225,-2642,5025,-375,-6443,-270,588,11867,8549,4713,1771,3713,2026,3866,3458,3792,1447,305,-2699,2801,349,-1337,-227,978,-5575,247,20,-542,-2132,-1289,8789,924,-696,1286,-708,4499,5288,-852,552,2353,2225,2058,-2027,-2157,1122,6128,5006,476,5987,6671,2931,215,2568,-1804,2094,-2899,-180,3439,1617,6002,6080,3911,-1384,-181,4130,2850,5896,-3536,-12083,-12379,-1335,3976,3061,2789,-1394,-2521,5549,-728,-2131,1247,3456,-2102,2156,3000,2875,-733,2892,3527,3143,2552,4523,134,-193,-2048,2574,-3209,-2984,2149,41,3610,2614,-214,-8701,-5134,-2901,2753,4587,-1275,11441,2892,2108,-473,52,632,2378,-739,36,-275,862,7203,-959,-1510,121,1922,-1681,1695,655,94,-1530,2612,3344,-349,1369,1794,-1616,585,725,61,1481,1145,825,-61,887,1458,-416,-1759,-3478,990,767,-787,2667,548,-511,-503,-1026,2042,3406,2219,2876,3144,2975,3547,250,3515,584,2425,3456,-421,5563,-713,-188,2159,1214,-3661,2879,1700,3791,4853,1198,2933,4034,-872,-3526,9286,5205,5604,161,941,1394,-1091,2762,51,6205,5118,3215,-406,-6,4340,-7085,-5015,1044,10974,4168,4792,-188,2612,3497,-99,-612,4209,-4005,-1072,-1449,7042,2809,-415,-3052,3091,1365,-2952,2625,617,940,-1592,-5378,-830,-3265,-176,-2526,-9286,51,6398,-2553,-2386,-2046,-11646,3532,5231,1868,-523,-3733,4358,-4051,-2820,-5973,-10858,803,-4916,-1530,6626,-816,-662,-7130,703,5515,5484,5589,486,-545,2827,2138,1485,3176,4425,544,-2196,646,-3131,2532,-2084,-1440,2566,-422,4719,3105,-1556,1098,-1030,-3061,1440,2128,1339,-201,-931,-2820,4803,2559,699,-218,927,-52,-1277,-2898,423,2091,3037,4181,2154,1996,384,1057,-3353,3505,2765,152,599,-4026,2793,2770,-5368,1306,-7095,-1848,-3466,3618,1706,-5201,-6570,2516,-4713,-19379,-6824,692,-1522,-7164,-5918,12043,6351,1996,1438,7880,3583,2304,2024,2406,1011,-2921,5510,3907,-5956,-3451,-177,725,3310,4448,2449,3534,2974,2643,-2068,1567,191,-3560,3010,-10646,-942,3233,1853,1807,4325,3705,2108,-342,-2973,-1010,3092,2813,2563,-178,-2373,2451,3961,1500,2458,1559,4390,-1355,3210,133,1076,2380,4074,1530,592,-496,2066,-128,1178,3006,1534,-259,1701,-2401,6279,1208,-645,2385,-538,674,465,-782,-84,-2289,-4355,4361,3149,-764,-6574,-630,5907,2346,-707,735,3465,1107,-678,-629,1360,3912,849,2256,1666,-448,1605,1681,1058,-50,1118,2801,1585,2946,4291,-3324,-160,-2056,1540,1951,1573,2394,1563,-4016,-1750,-5258,1542,5381,1379,3175,-1739,1385,3653,-3131,3005,-219,4491,2565,2946,-153,-18742,5023,5887,5926,2957,5559,-764,1683,4018,4164,2359,1934,110,5160,-41,870,2577,1972,-354,-376,4232,-40,-2871,-3782,-2196,-439,-8878,-4677,475,6487,-7477,-3481,5391,317,573,2574,-2908,3475,483,4605,3679,-1430,-1198,-2999,4813,5278,2355,3558,2621,-1394,2347,3514,2262,-1052,2559,3034,2537,1432,-1064,648,-5982,-5716,8117,3525,4369,1596,2574,2274,511,1782,832,-884,-4377,3764,5976,949,520,2838,-1034,666,-4349,264];
+const BRET=[-2529,-1096,4203,2818,1947,445,2050,-2020,-1097,446,-1851,447,296,-1186,-1916,377,1072,1788,-469,-385,2589,-2593,1785,314,-1664,539,538,2790,3578,461,536,535,2910,3746,-1861,-1012,681,754,2247,1507,3138,-93,1434,741,2309,1534,734,654,729,726,-144,3301,2437,715,-184,1615,707,1525,1622,1534,461,460,1394,4221,3245,456,-433,-523,-1369,-325,-1324,-1294,3088,5185,-2334,-1343,6121,-442,4258,1480,444,2450,443,3489,1541,2575,1461,3841,2718,-749,-620,435,1502,1634,2766,-781,-570,1521,1738,507,1543,-601,504,-3016,-4782,-4621,-2481,-2420,577,-502,4617,3560,2556,568,565,-489,562,-508,-475,1517,-560,307,-655,1444,306,-657,-1559,-3440,-590,1371,303,385,-674,302,-569,-656,-553,1164,-635,3034,1288,1197,1307,303,-692,1307,1214,1326,3361,2431,302,1280,302,1400,-785,302,384,383,2492,2452,381,1528,380,1422,1551,2572,1469,377,-703,2707,-756,2730,2786,-678,370,1512,368,-763,-1884,2751,198,1256,1485,2703,1401,-982,-1177,206,206,125,-947,-2173,-1028,129,213,214,1470,1358,-993,1360,-909,-1099,-2078,-855,1562,468,1612,1584,1722,-779,462,460,-647,-838,456,4101,1430,1657,287,2791,287,287,370,-1015,286,286,-789,2789,119,204,122,-1175,208,127,-3380,-1026,131,2541,217,1420,-968,-828,-857,1556,2744,1472,301,1619,383,1500,300,2900,218,2886,1560,221,222,-2411,-1224,226,227,-2384,-956,-3449,-817,2840,1483,1713,2879,2947,4437,-3575,-978,2978,1817,3091,1810,3376,469,468,466,465,-2361,-858,3326,459,1833,456,206,206,-3968,-1233,-1071,1509,1675,213,213,132,1550,1722,1841,381,2015,2038,1815,459,457,373,-2495,-2413,369,3401,283,366,1857,1804,282,282,-4065,-2538,1871,280,363,279,-1040,444,443,-6088,7423,1946,521,435,433,432,-1056,429,-2483,174,-1023,175,-1144,-988,-1191,-3428,-1123,-895,-1090,263,-867,347,262,2790,1431,-813,1430,-897,1516,259,1662,-1042,1490,259,1374,176,261,-1008,-1122,-894,178,-1089,-865,1322,181,182,-946,-1055,-918,185,1301,-915,-6338,3501,-864,-966,192,3664,193,2607,194,195,196,-1013,1507,1312,199,-2100,-2047,1482,1290,2555,286,203,-899,-924,205,-2042,289,206,290,1572,289,1463,288,288,-708,1378,370,-792,-815,286,120,122,124,-927,128,3515,-2115,-920,-2039,-995,-870,1159,-1963,1347,145,-1937,-856,150,151,234,-813,4413,2415,1200,1577,403,-757,401,400,-633,317,399,-736,-613,-714,1519,-877,233,-1909,-733,-828,237,-791,-803,-1703,-771,-741,1155,245,-1563,-640,2236,1158,248,1353,1282,3312,2313,331,250,3586,-778,3574,333,333,-881,-2744,-754,333,1432,1251,-655,-1071,-1922,-2867,24,1045,31,-894,-904,41,45,1160,-969,529,606,525,1640,-505,-417,517,-489,594,-483,1596,508,1280,347,1291,-744,349,-733,-1696,351,1264,-711,1346,273,1518,1446,-495,-565,508,507,425,504,-562,-474,420,-466,257,-776,-686,-756,-666,183,-734,-1540,-1585,-1474,-594,-665,-2389,117,-4648,-1364,-1416,1692,-1410,-2126,-1348,217,-1321,-2003,-253,1097,-956,-1698,-909,-2281,-1500,-1464,-1505,-1394,-841,454,1914,-1155,-1729,-1111,77,-2720,-1612,-474,-1567,-2069,-2019,-1971,-692,-680,-2627,-1121,-1099,824,2814,1849,849,852,2415,2460,4253,1431,2069,3151,1519,294,938,2088,852,1507,1427,3308,358,1480,359,280,281,-237,1570,282,-239,-314,-231,880,601,520,-77,596,2,-657,1179,-76,5,504,583,501,1083,1004,1088,495,413,-95,1083,-178,-95,488,-175,486,987,-98,1066,-181,-749,-657,396,477,393,-1200,952,472,553,1115,-95,1112,1113,1692,1118,-36,-35,-117,533,1680,855,858,278,-298,-861,2102,861,-302,-299,857,277,277,1282,30,116,-465,705,121,40,-1032,710,47,718,134,547,1053,1138,-132,-48,-707,536,534,449,531,1029,1115,864,784,-315,784,873,1400,884,-327,801,889,2061,1540,1303,673,763,1344,1365,42,45,715,722,1498,741,2158,1979,1269,1272,2014,1283,542,1368,1287,1291,1294,1298,2087,2025,1154,441,355,-353,-2630,-409,435,349,432,347,430,-243,511,424,507,-245,418,502,-978,1242,495,1157,-986,-414,317,-325,315,1046,313,313,312,311,-331,309,308,221,866,222,222,-505,-585,-493,222,222,222,136,-487,309,-398,-394,-389,306,-386,305,-383,303,994,998,1713,1099,298,-322,1095,294,381,379,291,1094,376,287,373,1006,371,1009,281,280,279,367,-1856,993,276,363,995,-356,359,358,445,-358,1069,351,350,348,436,-367,343,-194,-981,-883,-874,-2214,-261,-1508,-1486,-1465,-891,-795,-1419,-429,-1048,-417,-1025,205,-406,-489,206,-994,-391,-387,206,206,-1542,-946,-367,206,694,786,-369,207,207,207,207,294,293,-281,291,-279,-277,202,289,288,287,-277,286,373,283,283,-191,-741,279,278,365,276,363,-278,361,736,-1000,-449,-357,-887,-5465,-1885,-796,-1741,-2252,-832,188,12,-1727,14,104,-437,-795,-1314,-2153,111,-408,-1170,-1239,1144,718,-1397,-131,-545,-946,-36,284,694,1111,698,699,1034,192,-227,613,-227,1038,-316,-226,1039,-228,1042,620,18,-404,22,-398,-395,-1218,-880,-378,-779,-369,-1163,-1536,-1041,-260,129,-256,131,218,132,-634,-248,-624,-242,136,899,52,-239,141,-236,-608,58,145,146,61,149,526,872,113,-282,-1991,-623,1789,-298,928,1671,421,1002,1172,294,1080,1277,-879,110,901,-333,395,-238,-232,320,-655,-127,-37,-377,143,59,-1160,-352,-125,1014,155,19,757,754,-782,-1965,819,107,-1401,-1213,-502,249,-961,-892,1375,922,-661,-652,-1051,-1678,-1436,327,408,-77,2012,4584,571,595,147,751,-100,-181,-2020,-2198,-1498,-12,459,-318,-1307,1168,88,-1051,-1164,-223,-454,130,-1915,1222,378,-869,499,1854,2284,-224,-198,1617,2370,1139,317,-1081,1,1058,320,809,641,-14,887,-1068,-667,-306,484,817,165,-635,178,327,1226,724,77,-1,-808,576,2,736,408,813,565,-409,-83,5,654,-482,-235,496,-309,-225,262,-61,25,507,-212,272,592,265,-134,673,-53,430,346,106,269,190,30,111,270,-284,431,-48,37,-433,-425,-1269,463,-1934,-218,710,163,-143,-1513,-1705,739,1117,-724,2904,2439,-9,786,-315,-1923,-1196,-945,-775,-10,-1202,-1833,553,1150,-56,-1159,928,-1509,1015,1539,771,-134,-1004,-707,-2212,147,-1140,-1106,909,-840,-1794,-1054,228,-2963,472,-221,-3377,-569,3898,1254,-2372,-3120,608,2722,145,1069,516,3532,3280,1617,1212,3292,-732,-4015,-1132,-1185,1380,3746,1803,1380,-881,348,-934,337,-604,709,415,29,-453,-2139,569,1743,-287,-420,-1434,-866,149,-1388,-460,-1245,-3009,2545,1805,330,-162,-2033,-489,-2390,-1856,-1087,80,-1989,-2071,-524,614,1354,1563,-243,607,-2054,-3026,1243,1253,-1776,-1738,-49,2065,545,640,2238,-51,874,1438,-2345,394,327,529,1517,1338,1269,3202,-2283,-1643,-536,396,-499,1191,-230,-196,700,-938,-267,-434,-1797,-440,-191,-841,-1559,-1097,-1220,1762,-121,-1613,-818,-983,-701,-408,-378,-757,-940,1811,-613,-715,-2196,-5835,-2134,1382,-2949,-9289,-2307,7216,7719,2193,-2028,-4798,-2249,-1344,-4895,-742,1729,-3278,788,-2513,-1805,3593,-4099,-2860,-1592,1903,10272,-934,-3582,1710,4290,677,1511,-3565,2485,5743,4868,9107,3270,1353,1151,-772,2150,816,376,-2203,-2545,-2006,1622,1300,-91,82,1298,-478,-1870,-1155,-3375,35,1803,4210,1675,2762,4391,1366,1458,-270,-1393,2980,3984,4801,-244,552,341,1277,3407,3811,938,4221,7416,4146,-2433,-512,4094,1324,-1766,666,1769,1485,167,-940,155,-5038,-3506,1734,108,-1813,-3911,-100,4942,-92,2555,3495,-794,-2069,-1961,1415,-569,-925,1876,1568,-373,-372,386,-162,-1000,1258,2239,4308,2176,-90,-174,1396,1365,697,-2795,-1479,-618,-727,692,2006,386,-2003,-996,1229,2660,2760,9,2135,-1219,992,174,-1003,608,2867,1905,1308,1087,2838,863,-1901,-1250,893,1096,1151,3338,2058,1480,-1025,-1557,1350,1274,2647,2215,292,-152,950,1604,1169,2673,259,-2513,107,354,-1469,-3479,-3018,-941,813,-1053,616,-1166,-1335,-958,1673,450,2358,2152,1241,3438,3686,-280,-1237,2441,1354,1377,2192,334,-1031,-3338,-1571,-1272,-694,664,2010,-1098,2385,2741,-205,-1778,1377,-1624,-970,1912,2005,2368,-245,926,1580,1669,1132,2312,52,-315,360,211,1470,635,1237,4421,2348,-1943,1869,-400,-1874,-1627,88,-2260,-2184,1000,-856,162,-1066,1033,-1302,-2462,956,1585,2438,-2839,2474,640,2126,186,754,569,4177,411,486,1813,-1887,-1898,1111,1027,2511,1821,1991,-75,-2589,579,1022,-2937,410,815,2144,2482,3146,3345,-408,-556,721,-266,775,453,-678,3709,2185,-5067,-3738,1472,305,550,706,823,366,1715,-4105,-3082,-2,2364,2069,1343,58,-429,399,222,173,-3005,963,2067,1421,-1559,-796,-384,-1895,552,1340,5,-1006,-1332,-2509,-991,228,282,1844,2152,862,1562,547,-1475,173,732,-1277,-681,-2464,1216,3177,1289,82,2806,814,2770,23,1329,-1693,-2139,-2422,538,1708,2105,345,4626,11128,-1094,-3255,420,-947,-3042,-4059,1788,-172,1810,269,130,-1105,-1182,615,-428,-836,3805,2228,1856,2775,596,1050,-1715,-4359,-1026,-1767,726,-769,2246,1812,161,6103,2888,-1134,1512,684,-184,-276,-2345,940,2548,1933,1125,-1781,-666,-89,1537,-227,-1849,-1276,85,2074,-1548,-3319,-2273,-1276,-485,2136,-436,-1297,209,1156,-500,-17,1171,-317,775,1429,-828,2488,470,1830,3630,-1163,-960,859,-2630,-1560,543,1659,341,1112,-1291,708,1351,2887,-1263,401,-254,1362,1582,-513,-745,-1160,-3064,-2896,146,-23,-402,1487,106,1068,-889,863,-256,-1153,280,-180,-1895,-2613,184,-418,-1104,684,405,185,-805,-1183,850,3069,1074,59,610,30,1132,3201,3905,140,-576,-178,-704,-205,666,2244,6316,2771,-41,-1060,608,-550,-371,-1030,-630,-585,-1745,-2113,-3764,-950,-479,116,1489,271,-990,-2609,-177,647,-3310,-2268,-2904,-5669,-2128,-3106,2315,279,-5079,-3805,1162,2855,243,-2047,715,1449,-869,-1488,-1090,-2260,-1557,-2851,2966,4340,-528,-1468,-292,-2618,683,1686,721,3350,1387,-2847,-1663,88,-2147,1354,1493,44,-952,341,134,1109,1220,698,434,-38,-581,515,-1640,-1043,-1520,804,-635,-556,-2560,-819,1569,-392];
+const BYLD=[532,532,533,533,533,534,534,534,535,535,535,536,536,538,540,542,543,545,547,549,551,552,554,556,558,557,556,555,554,553,553,552,551,550,549,548,547,544,540,537,534,530,527,524,520,517,514,510,507,503,499,495,491,487,483,479,475,471,467,463,459,458,457,456,454,453,452,451,450,449,447,446,445,444,443,442,441,440,439,439,438,437,436,435,434,433,432,431,430,429,428,427,426,425,424,423,422,420,419,417,415,414,412,410,409,407,405,404,402,399,397,394,391,389,386,383,381,378,375,373,370,369,369,368,367,367,366,365,365,364,363,363,362,362,362,362,362,362,362,363,363,363,363,363,363,363,363,363,363,363,362,362,362,362,362,362,362,361,360,359,359,358,357,356,355,354,354,353,352,351,350,348,347,346,344,343,342,341,340,338,337,338,340,341,342,343,344,346,347,348,350,351,352,353,355,356,357,358,359,361,362,363,365,366,367,365,363,362,360,358,356,354,352,350,349,347,345,345,344,344,344,344,344,343,343,343,343,342,342,344,345,347,349,350,352,354,355,357,359,360,362,362,362,361,361,361,361,361,361,360,360,360,360,361,362,364,365,366,367,369,370,371,373,374,375,375,374,374,373,373,373,372,372,371,371,370,370,368,366,364,362,360,358,356,354,352,350,348,346,347,348,350,351,352,353,354,355,356,358,359,360,358,357,355,353,352,350,348,347,345,343,342,340,340,339,339,338,338,338,337,337,336,336,335,335,333,331,329,327,325,323,320,318,316,314,312,310,310,311,311,312,312,312,313,313,314,314,315,315,315,314,314,313,313,312,312,312,311,311,310,310,311,311,312,313,313,314,315,315,316,317,317,318,319,320,321,322,323,324,325,326,327,328,329,330,331,332,333,333,334,335,336,337,337,338,339,340,341,341,342,343,343,344,345,345,346,347,347,348,348,347,347,346,346,346,345,345,344,344,343,343,345,347,349,351,353,355,357,359,361,363,365,367,369,370,372,374,375,377,379,380,382,384,385,387,386,385,384,383,382,381,381,380,379,378,377,376,377,378,380,381,382,383,385,386,387,388,390,391,392,392,393,393,394,395,395,396,396,397,397,398,398,398,399,399,399,400,400,400,400,400,401,401,405,408,412,416,419,423,427,430,434,438,441,445,443,440,438,435,433,430,428,426,423,421,418,416,417,417,418,419,419,420,421,421,422,423,423,424,422,421,419,418,416,414,413,411,410,408,407,405,406,408,409,411,412,414,416,417,419,420,421,423,426,429,432,434,437,440,443,446,449,451,454,457,456,456,455,455,454,454,453,452,452,451,451,450,454,458,462,466,470,473,477,481,485,489,493,497,498,499,500,501,502,503,504,505,506,507,508,509,502,496,489,483,476,470,463,456,450,443,437,430,430,431,431,432,433,433,433,434,434,435,435,436,433,431,429,426,423,421,418,416,413,411,408,406,404,403,401,399,398,396,394,393,391,389,388,386,385,383,381,380,379,377,376,374,373,371,370,368,365,362,360,357,354,351,348,345,342,340,337,334,334,334,334,334,334,333,333,333,333,333,333,333,335,338,340,342,344,346,349,351,353,356,358,360,357,355,352,350,347,345,342,339,337,334,332,329,329,330,330,331,331,332,332,332,333,333,334,334,337,340,342,345,348,351,354,357,360,362,365,368,365,362,359,356,353,350,346,343,340,337,334,331,329,328,326,325,323,321,320,318,317,315,314,312,309,306,304,301,298,296,293,290,287,284,282,279,278,277,275,274,273,272,271,270,269,267,266,265,265,266,266,266,266,267,267,267,267,267,268,268,267,266,265,264,263,262,261,260,259,258,257,256,254,253,251,249,248,246,244,243,241,239,238,236,235,233,232,231,230,229,227,226,225,224,222,221,219,217,215,212,210,208,206,204,202,199,197,195,199,204,208,212,216,221,225,229,233,238,242,246,246,246,246,246,246,246,247,247,247,247,247,247,247,247,247,247,247,248,248,248,248,248,248,248,247,246,245,244,243,242,242,241,240,239,238,237,235,234,233,231,229,228,227,225,224,222,221,219,219,220,221,221,221,222,223,223,223,224,225,225,227,228,230,231,233,234,236,238,239,241,242,244,243,242,241,240,239,238,236,235,234,233,232,231,231,231,231,231,231,231,232,232,232,232,232,232,234,236,238,240,242,244,247,249,251,253,255,257,258,259,260,261,262,262,263,264,265,266,267,268,269,271,272,273,274,275,277,278,279,281,282,283,280,277,283,305,311,293,295,287,266,268,259,248,247,237,229,237,238,230,236,238,243,248,251,261,265,268,275,276,278,290,297,297,288,289,296,290,284,296,318,307,300,311,333,338,334,349,359,346,334,341,348,360,380,393,393,392,397,372,321,309,305,298,288,292,297,320,354,376,380,374,386,402,396,399,412,431,434,440,443,468,453,453,469,472,449,425,428,435,415,390,380,380,389,393,384,384,378,374,378,371,388,392,404,398,392,394,406,408,404,393,384,387,391,401,398,398,393,392,386,383,392,393,397,393,399,402,400,408,411,412,413,417,415,422,423,420,417,419,419,420,419,415,418,419,421,421,420,421,421,420,425,429,435,445,462,461,483,487,475,478,481,502,522,518,501,516,484,458,463,454,459,485,502,516,528,530,548,575,570,553,556,574,564,587,572,550,542,546,558,570,603,604,619,630,617,632,657,672,669,716,710,714,765,779,724,707,739,791,784,746,753,739,733,684,639,624,611,570,583,639,652,673,658,614,593,581,593,595,608,607,619,613,611,611,621,655,648,628,636,646,664,671,667,685,690,713,740,709,679,673,674,699,696,721,751,758,754,781,804,804,790,768,743,750,739,773,823,806,786,806,840,843,814,805,800,774,779,773,756,790,786,783,777,759,741,729,687,721,739,746,737,746,728,733,740,734,752,758,769,796,803,804,815,835,846,864,841,842,864,881,901,910,910,912,918,925,891,895,903,933,1030,1065,1039,1080,1241,1275,1147,1018,978,1025,1110,1151,1175,1268,1284,1257,1319,1312,1368,1410,1347,1428,1494,1532,1515,1339,1372,1459,1443,1386,1387,1362,1430,1395,1306,1234,1091,1055,1054,1046,1072,1051,1040,1038,1085,1138,1185,1165,1154,1169,1183,1167,1184,1232,1263,1341,1356,1336,1272,1252,1216,1157,1150,1138,1151,1186,1143,1085,1016,1031,1033,1037,1024,978,926,919,870,778,730,771,780,730,717,745,743,725,711,708,725,725,802,861,840,845,876,942,952,886,899,867,821,837,872,909,892,906,926,898,880,896,911,909,917,936,918,886,828,802,811,819,801,787,784,821,847,859,879,876,848,847,875,889,872,839,808,809,785,811,804,807,828,827,790,765,753,742,709,703,734,754,748,739,726,684,659,642,659,687,677,660,626,598,597,604,596,581,568,536,533,572,577,575,597,648,697,718,710,730,724,746,774,796,781,778,747,720,706,663,617,628,649,620,604,593,571,565,581,627,651,674,691,687,664,683,653,620,630,658,642,669,689,671,649,622,630,621,603,588,581,554,557,565,564,565,550,546,534,481,453,483,465,472,500,523,518,554,590,579,594,592,611,603,628,666,652,626,599,644,610,605,583,580,574,572,524,516,510,489,514,539,528,524,497,473,457,465,509,504,491,528,521,516,493,465,426,387,394,405,403,405,390,381,396,357,333,398,445,427,429,430,427,415,408,383,435,472,473,450,428,413,410,419,423,422,417,450,434,414,400,418,426,420,446,454,447,442,457,472,499,511,511,509,488,472,473,460,456,476,472,456,469,475,510,500,467,452,453,415,410,374,374,351,368,388,410,401,389,369,381,353,242,252,287,282,293,329,372,356,359,340,339,340,359,373,369,373,385,342,320,301,270,265,254,276,329,339,358,341,346,317,300,300,230,198,215,201,198,197,197,217,205,180,162,153,168,172,175,165,172,191,198,196,176,193,230,258,274,281,262,272,290,286,271,272,271,256,260,254,242,253,230,233,221,188,198,204,194,220,236,232,217,217,207,226,224,209,178,189,181,181,164,150,156,163,176,214,249,243,242,248,230,230,219,232,221,220,236,235,240,258,286,284,287,298,291,289,289,300,315,312,283,271,268,257,253,240,206,163,163,170,171,181,186,176,150,87,66,67,73,62,65,68,79,87,93,108,126,161,164,162,152,132,128,137,158,156,147,176,193,213,275,290,314,290,290,352,398,389,362,353,375,366,346,357,375,390,417,438,480,450,402,406,421,421,454,448,431,425,387,372,410,436,439,463,445,428,428,442,438,439,426,412,406,409,414,421,413,425,432,448,447,460,468,499,513,497];
+const CAPE=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,185,182,183,180,189,190,181,173,167,163,165,160,157,152,151,149,146,143,152,155,161,158,152,154,153,148,150,155,153,159,160,152,155,150,154,149,144,148,147,144,135,129,130,139,136,133,133,134,131,134,137,136,137,140,143,151,151,160,168,163,167,170,168,168,169,178,178,177,182,186,190,182,175,171,175,178,181,177,174,167,167,159,160,155,154,154,148,150,154,151,153,156,160,157,152,150,158,162,161,160,169,172,169,171,174,170,169,166,172,170,169,173,178,177,176,166,162,155,148,144,154,155,150,154,156,157,156,162,177,177,177,182,190,190,197,199,199,198,192,192,187,190,185,180,177,171,169,171,158,154,144,146,150,153,159,156,157,162,172,174,168,166,163,165,165,165,165,167,165,163,164,164,171,172,176,181,182,179,173,166,166,175,172,176,178,178,166,157,165,164,171,165,170,169,170,167,170,178,186,190,194,190,184,188,192,189,180,177,176,195,199,205,204,200,205,214,229,230,233,232,221,212,216,217,206,202,202,185,187,187,188,189,184,180,177,181,173,181,194,207,210,217,224,244,231,252,231,231,226,222,224,217,223,225,224,228,224,220,224,232,229,206,204,196,203,201,199,190,190,178,169,163,156,152,154,160,159,150,151,156,155,155,160,163,167,176,181,182,185,192,198,195,186,187,192,196,197,199,194,196,201,199,193,189,180,182,182,190,192,181,181,177,172,162,147,147,138,131,136,125,123,108,106,113,119,116,120,124,131,130,134,139,137,137,144,146,148,142,143,146,150,150,152,154,152,150,148,148,146,140,140,136,136,130,123,128,129,139,142,137,140,147,144,148,150,153,151,139,130,131,137,139,138,135,136,136,136,138,138,140,139,139,138,134,132,127,124,124,122,115,115,118,118,115,111,112,116,119,117,115,115,114,107,105,105,106,105,102,104,103,107,114,110,112,111,116,120,126,129,129,125,124,122,119,120,120,118,117,119,120,120,114,110,101,103,96,91,92,90,86,80,74,68,64,66,68,67,65,66,65,64,63,62,63,63,61,61,62,64,65,68,70,70,65,66,68,65,62,60,55,58,56,52,50,51,50,53,54,51,48,51,53,52,53,56,52,52,52,54,55,58,61,63,65,68,73,76,76,76,80,83,84,80,80,82,85,87,84,80,77,74,74,75,73,76,78,81,82,81,79,79,80,84,87,86,84,89,93,97,98,95,95,97,98,100,101,104,107,109,112,113,114,107,104,106,112,119,125,127,124,126,130,132,136,140,145,150,151,158,169,178,175,181,186,188,189,199,213,218,209,211,218,230,236,251,253,271,271,277,276,277,279,299,315,326,290,212,220,223,237,246,258,243,219,216,213,211,182,169,161,167,182,186,169,154,151,155,150,128,112,114,93,93,93,94,72,64,56,58,88,98,85,85,83,87,78,79,87,112,131,138,130,129,117,120,123,130,139,132,135,122,123,117,113,109,111,114,116,115,111,104,111,120,125,132,141,144,148,161,162,171,181,187,187,178,184,194,196,199,209,215,211,216,222,220,206,195,187,196,198,168,144,132,130,135,133,124,118,120,123,148,149,143,161,162,158,156,157,157,139,145,148,153,151,164,168,166,163,164,162,162,164,141,128,134,136,142,143,146,139,139,130,130,124,120,122,127,125,123,116,109,101,101,97,90,85,85,89,92,90,91,96,97,96,102,107,108,110,114,115,118,112,113,112,106,107,110,110,112,109,111,115,117,115,113,116,115,116,120,123,123,126,130,131,129,129,138,144,148,150,156,158,151,160,160,158,145,140,118,114,111,114,115,120,113,109,107,111,117,113,108,111,110,107,104,100,102,108,112,116,111,107,106,108,102,102,102,99,99,98,97,91,96,98,99,102,102,105,108,109,109,112,115,116,105,110,113,117,115,113,119,121,118,120,119,116,118,123,124,123,118,122,125,124,124,122,122,124,127,127,124,121,125,129,130,129,128,122,121,116,118,117,111,114,116,118,120,122,124,129,133,134,138,140,144,146,151,158,160,164,162,167,165,174,184,182,188,178,188,189,183,183,194,194,185,182,189,187,178,174,171,172,167,158,159,161,166,167,169,159,152,142,137,137,138,138,139,139,143,146,150,155,159,166,170,174,180,178,182,184,187,184,191,190,181,180,181,186,183,176,173,174,173,178,174,176,170,166,172,176,185,192,198,204,206,203,202,209,207,209,219,220,212,214,214,207,191,168,171,176,173,167,178,186,193,195,193,202,205,204,200,205,210,209,207,210,216,218,222,224,226,223,230,226,229,232,232,228,233,234,232,234,237,224,223,227,234,238,239,237,241,237,226,231,218,216,214,199,192,188,197,197,204,211,214,217,220,216,218,220,222,221,213,218,215,204,199,213,216,220,218,211,217,220,222,223,212,209,202,204,210,197,187,184,184,184,184,173,171,164,165,159,140,138,137,141,148,151,150,159,165,170,174,179,176,171,169,165,169,164,156,166,173,175,178,179,177,176,174,179,176,175,183,186,187,179,174,169,163,158,159,153,155,159,146,135,135,130,133,126,120,119,104,98,87,87,90,83,89,98,102,102,108,110,109,101,99,103,104,102,112,116,116,117,115,115,118,116,118,114,112,116,114,110,109,106,106,105,106,103,101,98,98,97,92,90,90,93,96,96,94,100,99,95,89,90,93,90,91,91,88,88,88,91,91,87,85,88,88,90,81,78,81,85,89,91,92,94,96,94,93,88,91,91,88,88,84,84,76,76,78,78,74,72,70,73,72,67,66,66,74,80,84,85,88,89,92,95,99,100,100,97,100,100,98,98,99,93,93,93,92,90,89,96,97,96,97,96,100,105,104,104,106,108,110,107,105,106,112,117,117,124,132,136,136,139,136,139,135,134,139,141,149,158,164,162,162,168,173,183,177,155,136,134,139,143,147,144,140,148,146,142,144,148,144,147,151,155,153,157,162,166,170,177,177,176,172,176,170,165,168,168,174,178,178,162,153,148,152,158,156,174,178,182,180,180,181,185,184,184,183,184,198,196,193,193,197,193,196,197,197,194,198,204,203,206,209,205,205,206,206,208,210,211,210,212,214,213,208,201,202,203,201,205,206,204,202,199,202,208,212,216,222,227,234,233,240,239,244,250,248,260,256,254,258,260,249,254,257,265,276,277,283,293,288,276,299,313,328,326,327,329,323,330,329,347,363,373,370,368,383,354,335,338,374,388,406,404,414,427,426,422,438,419,413,406,432,442,438,422,432,435,420,428,428,429,419,394,388,373,370,358,323,322,341,331,322,314,277,286,300,305,303,291,303,290,281,264,235,236,224,220,234,231,229,212,213,224,236,248,249,246,252,257,260,266,277,276,269,269,259,264,257,252,257,254,265,271,266,267,263,254,256,261,263,261,257,249,259,264,265,262,263,262,256,248,247,250,256,265,269,273,272,273,262,270,276,274,274,262,267,273,257,260,240,235,226,234,237,224,209,214,204,164,153,154,152,141,133,150,160,164,167,181,188,194,198,203,205,199,210,218,205,197,197,198,204,212,217,224,230,235,229,231,231,221,226,200,197,202,204,205,212,218,220,218,209,206,210,214,218,216,209,212,219,220,224,226,234,229,235,234,234,238,246,249,249,246,250,248,249,256,258,256,259,252,266,268,265,270,267,268,268,265,264,257,245,255,262,260,242,240,254,259,257,258,267,270,267,265,268,279,281,287,291,289,293,298,300,299,302,309,313,321,333,320,318,310,312,316,319,324,326,310,302,283,284,295,296,301,292,293,300,287,292,288,298,303,310,307,248,259,273,288,296,312,308,313,325,338,345,351,350,367,366,367,374,380,376,372,386,383,369,353,343,339,307,290,290,307,282,271,284,283,283,289,279,288,288,299,309,303,298,288,300,314,320,330,338,331,338,348,354,349,357,366,374,377,371,372,348,326,351,361,375,378,386,392,392,396,397,390,371,382,402,404,403,411,403,403,384];
+const TREND='11111111100000111111000110001111000011111111111111111000001111111110000000000001111111111111111111111111111111110111111111111110000000000011111110011110101000000000000001111111111111111111111100011000000000000011110011111111111010011110000000000111111111111111000000000000001011111100000000001111111001011100000000101111111111000111111111111011000000000000011111111111100001111011100000000000000000011111111111111111111111100001101000000000000000111111111111111111110000000000011111111110000000001111110000000000000001100000000000111111111111100000011000000000000000000000000000111110010000000000000001011000111111111111111111110000000011111111111111111111111111000111111111111111111111111111111111111111110000010000000000000000000000000001111110011111111111110000000000001111111111111111111111100000000000000011111111100000111111000000001000000000000000000000111111111111110010101111111111111111111111111100000000000010000000001111010000000001111111111101111111111111110111111111101111100000000111111111111111111111111111111111000000001110000000001111111111111111000100000100000111111111111111100000000111111111111111111111111111111000111111000000000011111111110100011111111100001000000000000000011111111110100011111111111111000000000000000000000001111111011011111111100100000000000000001111110000000001100011000111111110100000000000000000111111111111111000000001111111111111111111111111111111111111100000000111111111111111111100001110000001111111111111111111101111111111111111000000100011111111111111111111111111111111111111111111001111111111101111111111100000000000000000100000000000001111111111111100001111101111001111111000111111111110110000000000000000000111111111111000111111111110000011111111111111111111111111111111111111111110001100111111111111111111111111111111110001111111111111000111111111111111111110000000000001011111101111111111111111000111111111011111110';
+const INFS=[3050,1480,-3607,-2309,-1548,0,-1573,2439,1560,0,2264,0,0,1502,2259,0,-762,-1458,779,696,-2149,2980,-1447,0,2241,0,0,-2192,-2937,0,0,0,-2309,-3097,2439,1560,0,0,-1536,-821,-2318,763,-757,0,-1610,-861,0,0,0,0,869,-2498,-1678,0,898,-890,0,-809,-906,-823,0,0,-922,-3535,-2700,0,892,982,1848,860,1799,1767,-2559,-4503,2849,1815,-5347,892,-3733,-1020,0,-1959,0,-2944,-1083,-2081,-1007,-3277,-2220,1195,1063,0,-1051,-1181,-2270,1222,1087,-1075,-1208,0,-1100,1112,0,3545,5549,5369,2972,2990,0,1001,-3865,-2887,-2017,0,0,975,0,1073,955,-946,955,0,1052,-1041,0,1052,1977,3878,982,-973,0,0,982,0,875,964,860,-852,860,-2652,-973,-884,-991,0,1001,-991,-901,-1010,-2959,-1998,0,-966,0,-1083,1095,0,0,0,-2059,-2102,0,-1130,0,-1029,-1155,-2220,-1075,0,1087,-2270,1222,-2295,-2349,1139,0,-1126,0,1139,2378,-2323,0,-1126,-1266,-2436,-1183,1197,1314,0,0,0,1167,2436,1252,0,0,0,-1236,-1126,1139,-1126,1139,1252,2349,1087,-1075,0,-1208,-1100,-1236,1252,0,0,1112,1222,0,-3502,-1126,-1266,0,-2436,0,0,0,1314,0,0,1167,-2436,0,0,0,1314,0,0,3632,1252,0,-2349,0,-1266,1282,1139,1252,-1236,-2378,-1154,0,-1297,0,-1183,0,-2527,0,-2592,-1401,0,0,2699,1383,0,0,2592,1197,3811,1139,-2378,-1154,-1297,-2497,-2561,-3873,4029,1383,-2592,-1401,-2699,-1314,-2811,0,0,0,0,2892,1331,-2774,0,-1351,0,0,0,4262,1460,1295,-1278,-1439,0,0,0,-1314,-1479,-1351,0,-1522,-1546,-1413,0,0,0,3025,2937,0,-2853,0,0,-1546,-1413,0,0,4618,2892,-1479,0,0,0,1502,0,0,6953,-6501,-1479,0,0,0,0,1502,0,2811,0,1295,0,1420,1261,1383,3820,1314,1167,1282,0,1139,0,0,-2378,-1154,1167,-1154,1167,-1154,0,-1297,1314,-1297,0,-1183,0,0,1197,1314,1167,0,1282,1139,-1126,0,0,1139,1252,1112,0,-1100,1112,6968,-3200,1063,1168,0,-3349,0,-2270,0,0,0,1222,-1208,-1100,0,2349,2295,-1181,-1075,-2295,0,0,1112,1222,0,2295,0,0,0,-1181,0,-1075,0,0,1087,-1075,0,1087,1195,0,0,0,0,1063,0,-3271,2295,1063,2220,1143,1017,-1007,2147,-1106,0,2125,1095,0,0,0,975,-4077,-2125,-1029,-1155,0,1168,0,0,1039,0,0,1143,1017,1119,-1106,1119,0,2102,975,1073,0,955,1052,1977,1020,909,-901,0,1919,892,-1866,-901,0,-1010,-1020,-2887,-2017,0,0,-3142,1119,-3208,0,0,1143,3164,1095,0,-1083,-986,996,1095,2059,2972,0,-928,0,937,1031,0,0,-1020,1031,0,0,0,-1020,1031,1020,0,1010,0,1000,-990,0,-1000,0,-1010,1020,0,1010,2000,0,-980,990,-980,0,-990,-1000,1010,1000,0,0,0,0,990,980,0,971,0,962,952,943,935,0,926,1835,1802,1770,870,862,2564,0,5000,1587,1562,-1538,1562,2308,1504,0,1481,2190,714,-709,1429,2113,1379,2721,1987,1948,1911,1875,1227,0,-1818,1235,1829,1198,0,2959,1724,565,1685,2210,2162,2116,1036,1026,3046,1478,1456,-478,-2404,-1478,-500,-503,-2020,-2062,-3158,-543,-1093,-2210,-565,568,0,-1130,0,-571,-575,-2312,0,-1183,0,0,0,599,-1190,0,602,599,595,-592,0,0,595,0,592,1176,-581,585,581,0,0,0,-578,-581,-585,0,0,588,-585,588,585,0,581,0,-578,581,-578,581,1156,1143,0,0,0,1695,-556,0,0,-559,562,-559,-562,-1130,-571,575,571,568,0,-1130,-571,-575,0,578,1149,-1705,-578,581,578,-575,0,0,-1156,0,0,585,-581,0,0,1170,-578,0,-581,0,0,-585,-588,592,588,1170,0,0,0,0,-578,-581,-585,-588,592,-588,-592,-1190,-602,606,-602,-606,-1829,-1242,-1258,-637,-641,-1290,-1307,0,0,-662,-667,-1342,-680,-2055,-1399,-709,-714,-1439,-730,0,-735,-741,-746,-752,-758,-1527,-1550,-787,0,0,794,3150,763,0,0,0,0,0,758,0,0,0,752,0,0,1493,-735,0,-741,1493,735,0,730,0,-725,0,0,0,0,730,0,0,0,-725,0,0,730,725,719,0,0,0,0,714,0,709,704,699,0,694,0,690,0,-685,-690,-1389,-704,0,709,-704,0,0,0,0,-709,0,0,0,-714,0,-719,0,0,0,0,2174,-709,0,0,-714,719,0,0,0,714,-709,0,0,0,0,714,0,0,709,704,699,2083,0,1361,1342,1325,654,649,1290,637,1266,625,1242,0,613,610,0,1212,599,595,0,0,1775,1163,575,0,-571,-575,578,0,0,0,0,0,0,575,0,571,568,0,0,0,0,565,0,0,0,0,562,1117,0,0,0,0,0,552,0,-549,1105,546,543,1081,5882,2020,990,1961,2404,939,0,0,1860,0,0,457,909,1351,2222,0,435,1299,1282,-844,-426,1709,420,837,1245,410,0,-408,-820,-413,-415,-833,0,420,-418,420,-837,422,420,-837,422,-840,-424,0,426,0,424,422,1261,830,412,820,407,1215,1600,1181,389,0,388,0,0,0,772,383,763,379,0,-755,0,380,0,379,755,0,0,0,0,0,-375,-376,377,0,376,375,0,373,0,372,-370,0,0,0,0,-372,373,0,0,0,-372,0,0,-373,0,0,0,0,0,0,375,0,373,0,0,-372,0,0,0,373,372,741,735,-365,366,365,0,364,0,362,361,360,358,357,712,0,0,0,353,0,704,0,699,347,0,0,346,-345,0,0,346,-345,346,-345,0,346,0,345,344,0,342,341,0,0,-340,341,0,340,0,339,0,0,0,676,0,0,0,0,0,0,0,0,671,-333,334,0,0,0,0,333,0,332,0,0,331,0,330,0,0,0,0,0,329,0,0,328,327,0,0,326,0,325,0,0,0,0,0,324,323,-322,323,0,322,0,0,0,321,319,0,637,0,0,0,316,0,315,0,629,313,623,0,310,309,615,0,612,0,0,0,0,304,303,302,301,300,299,299,298,297,296,590,293,292,292,291,580,576,287,286,570,283,282,282,562,838,554,275,549,546,543,270,539,536,533,265,529,526,785,260,518,515,0,513,510,508,505,0,251,251,250,499,744,246,246,0,245,0,489,0,487,242,242,241,240,480,239,238,475,236,236,235,704,932,693,688,683,226,1806,222,885,658,654,866,1288,1271,418,1250,823,816,1215,1200,988,783,777,385,768,381,380,567,752,1119,185,552,549,729,362,180,360,179,358,713,531,528,525,348,521,173,345,515,1026,677,840,500,663,494,328,327,326,487,323,644,640,795,789,939,1085,767,457,758,902,447,445,886,1171,1013,1146,1275,1119,1107,958,1084,804,931,1054,1434,1414,1521,1124,988,1100,0,726,840,952,825,936,811,1034,683,678,786,891,1104,764,975,215,321,320,319,318,-106,423,948,1253,515,205,205,306,-204,-408,205,102,0,715,609,302,402,300,499,298,198,99,592,491,195,487,291,290,386,384,478,286,0,0,190,474,377,470,374,280,186,186,278,369,276,275,274,-274,-457,-184,276,551,0,183,456,91,91,91,633,360,448,535,355,354,264,527,524,261,87,0,260,259,431,515,342,426,424,422,672,334,83,166,498,413,576,654,569,242,242,161,321,480,239,159,1031,471,547,155,233,542,385,920,836,603,225,0,598,149,148,148,296,295,147,294,439,146,291,73,145,362,505,144,143,358,214,285,284,354,141,-70,493,351,349,279,139,139,0,277,207,414,69,0,274,342,341,136,68,339,270,404,268,67,134,0,401,399,331,330,197,197,0,262,196,326,-65,-65,586,324,516,385,192,64,191,191,318,317,190,0,315,314,251,125,-62,125,125,187,249,248,-62,-124,186,186,185,185,185,123,123,123,122,244,0,-61,244,122,304,727,0,0,301,240,479,179,59,0,297,592,824,58,117,525,232,0,521,173,57,-57,632,400,228,397,452,169,-281,0,451,-337,-169,-395,226,395,562,559,0,56,111,333,166,166,0,-221,442,771,601,-217,-163,109,109,381,325,-108,-270,-108,488,540,644,320,585,317,-158,53,211,527,52,-366,210,577,782,673,-103,51,463,512,1222,201,-803,-405,762,202,554,851,496,198,296,197,-490,-542,-149,149,307,534,909,653,610,192,-24,-182,274,216,593,-67,495,289,869,604,843,1006,526,-396,-141,-1010,-1912,-1036,433,497,245,249,291,856,-158,223,65,97,69,-176,343,23,411,175,78,-96,18,138,60,124,41,174,474,495,976,644,467,-106,89,274,154,-207,-84,-248,439,441,760,305,-122,-144,-166,559,447,-39,-476,-269,296,821,258,-103,176,240,43,120,115,-256,-206,-9,373,368,643,330,350,185,-38,-168,76,-252,-539,-567,-468,432,596,203,511,349,4,-138,-159,-42,-210,-341,165,80,430,475,405,329,-162,91,241,124,-157,33,584,313,82,295,86,94,-69,298,529,-65,4,-61,548,452,225,401,415,159,8,56,115,174,-332,-321,191,425,562,531,211,20,168,-4,78,230,-54,-93,389,275,-216,-670,0,550,504,316,139,42,-61,92,426,547,711,819,801,932,478,209,270,831,492,306,843,914,1332,560,1103,1372,-10,-37,216,404,-101,-306,799,558,332,504,254,322,190,438,248,-39,-202,-98,544,619,644,391,166,35,115,83,159,114,-54,38,653,444,226,313,206,342,152,288,253,126,-335,-22,370,473,1047,851,631,-349,-9,317,585,169,86,41];
+const NOTES=["Datenbasis: monatliche Kurse, Dividenden, Zinsen 10-jähriger Staatsanleihen und Inflation der USA nach Robert Shiller, Januar 1871 bis heute. Rechnung real, also in heutiger Kaufkraft; das Wunschbudget steigt mit der Inflation.", "Jeder Startmonat ergibt einen Verlauf. Für jeden Verlauf wird die höchste gleichbleibende Monatsentnahme gesucht, bei der das Depot bis zum Planungsende nie unter null fällt. „99 %“ heißt: nur 1 % der Verläufe hätte weniger erlaubt.", "Es zählen nur vollständige Verläufe. Je länger der Planungszeitraum, desto weniger Startmonate stehen zur Verfügung.", "Gesetzliche Rente: Zwischen bisher erreichter Rente und Rente mit Regelaltersgrenze wird je Arbeitsjahr gleichmäßig aufgefüllt; wer früher aufhört, bekommt entsprechend weniger. Beginnt die Rente vor der Regelaltersgrenze, gibt es 0,3 % Abschlag je Monat (frühestens mit 63, höchstens 14,4 %; mit 45 Versicherungsjahren zwei Jahre früher abschlagsfrei), danach 0,5 % Zuschlag je Monat. Ob die 35 oder 45 Versicherungsjahre erreicht werden, prüft das Tool nicht.", "Anleihen: Gesamtrendite 10-jähriger US-Staatsanleihen, berechnet aus Shillers Zinsreihe (Kupon plus Kursänderung bei Zinsänderung), real etwa 2,4 % im Jahr seit 1871, mit langen Verlustphasen in den 1940er- und 1970er-Jahren. Tagesgeld: fester Zins über der Inflation, ohne historische Schwankung. Zinsen werden jedes Jahr mit Abgeltungsteuer belegt (Annahme 2 % Inflation beim Tagesgeld), ohne Sparerpauschbetrag; Kassenbeiträge auf Zinsen bei freiwillig Versicherten sind nicht eingerechnet. Die Aufteilung wird monatlich wiederhergestellt.", "Entnahmeregeln: Cash-Puffer nach Finanzen-erklärt: Bei Ausstieg kommt der gewählte Anteil des Depots auf Tagesgeld (Umschichtung steuerfrei angenommen). Entnommen wird daraus, wenn der Aktienmarkt mehr als 20 % unter dem Stand bei Ausstieg liegt, spätestens nach der Exit-Zeit in jedem Fall, bis er leer ist; aufgefüllt wird nicht. Flexibilität nach Finanzen-erklärt: Liegt der Aktienmarkt unter dem Stand bei Ausstieg, wird nur der gewählte Anteil des Budgets entnommen. Leitplanken nach Guyton und Klinger, jährlich geprüft, Kürzung bis zur Untergrenze, Erhöhung nur bis zum Startbudget. Inflations-Cap: Das Budget folgt der tatsächlichen historischen Inflation nur bis zu einer jährlich um den Cap-Satz wachsenden Grenze; Betriebsrente und Kreditrate werden dabei weiter mit 2 % Inflation gerechnet. Aktienanteil nach Signal gilt im Ruhestand; Umschichtungen lösen hier keine Steuer aus, im echten Depot schon.", "Bonus: Höhe je nach Börsenjahr zwischen Minimum und Maximum (Aktien real im Vorjahr −10 % oder schlechter: Minimum, +20 % oder besser: Maximum), gezahlt jedes Jahr bis zum Ausstieg. Hauskredit: Zins und Rate fest in Euro, deshalb real mit 2 % Inflation sinkend; Sondertilgungen aus dem Bonus ohne Begrenzung durch den Vertrag; Haus selbst nicht im Vermögen gerechnet.", "Zu zweit: Beide Renten getrennt, mit eigenem Beginn und Abschlag. Nach dem ersten Todesfall sinkt das Budget auf den gewählten Anteil, der Hinterbliebene bekommt 55 % der Rente des Verstorbenen (große Witwen- oder Witwerrente), gekürzt um 40 % des eigenen Nettoeinkommens über dem Freibetrag von 1.122,53 € (eigene Rente pauschal 14 % abgezogen), und den gewählten Anteil der Betriebsrente. Splittingtarif bis ein Jahr nach dem Todesfall. Kranken- und Pflegeversicherung je Person; Mieteinnahmen je zur Hälfte. Wer zuerst stirbt, folgt aus den beiden Planungsaltern; es wird nur diese eine Reihenfolge gerechnet.", "Ausgabenprofil: Ab dem gewählten Alter sinkt das Budget auf den Anteil; Pflegekosten kommen als feste Monatskosten bis zum Planungsende dazu. Ereignisse werden in dem Monat gebucht, in dem das Alter erreicht ist; monatliche Ereignisse von Beginn bis Ende des angegebenen Alters.", "Stresstest: US-Aktien brachten von 1900 bis 2024 real 6,6 % im Jahr, weltweit 5,2 %, außerhalb der USA 4,3 % (Dimson, Marsh, Staunton). Der Stresstest kürzt die historische US-Rendite um den Abstand, Monat für Monat, in Spar- und Entnahmephase; Schwankungen und Krisenzeitpunkte bleiben die der USA. Eigene Länderdaten, etwa Japan nach 1990, sind noch nicht enthalten.", "Laufende Kosten werden monatlich abgezogen. Sparrate, gesetzliche Rente, Mietüberschuss und Kreditrate bleiben real konstant. Die Betriebsrente steigt um die eingegebene Anpassung und verliert gegenüber 2 % Inflation entsprechend an Kaufkraft.", "Miete, Kreditrate und Renten zählen ab Rentenbeginn; bis dahin sind sie in der Sparrate enthalten. Ein Verkaufserlös fließt ins Depot. Die Wohnung selbst schwankt in der Simulation nicht mit.", "Steuern (Stand 2026): Einkommensteuertarif nach § 32a EStG mit Soli, auf Wunsch Splitting. Gesetzliche Rente mit dem Besteuerungsanteil deines Rentenbeginnjahres (84 % für 2026, +0,5 Punkte je Jahr), Betriebsrente voll steuerpflichtig wie bei Direktversicherung oder Pensionskasse, Miete mit dem eingegebenen steuerpflichtigen Gewinn. Entnahmen aus dem Depot: Abgeltungsteuer mit Soli auf den Gewinnanteil, 30 % Teilfreistellung für Aktien-ETFs, Sparerpauschbetrag 1.000 € bzw. 2.000 €. Der Einstandswert verliert real mit 2 % Inflation an Wert, so wächst der steuerpflichtige Anteil über die Zeit.", "Vereinfacht: Tarifgrenzen steigen mit der Inflation, Rentenfreibetrag als Prozentsatz statt fester Euro-Betrag, Verkauf der Wohnung nach Ablauf der Spekulationsfrist steuerfrei. Kirchensteuer auf Einkommen- und Abgeltungsteuer, ohne Abzug als Sonderausgabe. Vorabpauschale mit dem Basiszins 2026 von 3,20 % für alle Jahre, auf den Aktienanteil, höchstens der Wertzuwachs des Jahres; die Steuer wird aus dem Depot bezahlt und erhöht den Einstandswert. Sparerpauschbetrag: Was am Jahresende übrig ist, wird durch Verkaufen und Wiederkaufen genutzt und hebt den Einstandswert. Günstigerprüfung: Liegt der persönliche Grenzsteuersatz auf Renten und Miete unter der Abgeltungsteuer, gilt er für Kursgewinne; dass die Gewinne den Satz selbst erhöhen, ist nicht berücksichtigt.", "Kranken- und Pflegeversicherung (Stand 2026): allgemeiner Beitragssatz 14,6 % plus Zusatzbeitrag, Pflege 3,6 % (kinderlos 4,2 %), Beitragsbemessungsgrenze 5.812,50 € im Monat. Pflichtversicherte Rentner zahlen auf die gesetzliche Rente den halben Satz plus Pflege, auf die Betriebsrente den vollen Satz nach Abzug von 197,75 € Freibetrag (Pflege ohne Freibetrag); Miete und Kapitalerträge sind beitragsfrei. Freiwillig Versicherte zahlen auf alle Einkünfte, auch Mietgewinne und realisierte Kursgewinne, mindestens auf 1.318,33 € im Monat. Das gilt für gesetzlich Versicherte auch in der Zeit zwischen Rentenbeginn und gesetzlicher Rente. Privat Versicherte zahlen ihren Beitrag und bekommen ab der gesetzlichen Rente einen Zuschuss der Rentenversicherung. Beiträge mindern die Einkommensteuer.", "Vereinfacht: Bei gemeinsamer Veranlagung gelten Grenzen und Mindestbeitrag doppelt, als wärt ihr beide Mitglied; Familienversicherung des Partners ist nicht abgebildet. Der Mindestbeitrag wird nicht mit Kursgewinnen verrechnet.", "Noch nicht enthalten: Wechselkurs Dollar/Euro, echte Verläufe anderer Länder (der Stresstest kürzt nur die US-Rendite).", "Prototyp, keine Anlageberatung. Die Vergangenheit sagt nicht voraus, wie Märkte künftig verlaufen."];
+// Rechenkern: historische Simulation auf realen monatlichen Total-Return-Renditen
+// Steuerstand 2026; Tarifgrenzen werden real konstant gehalten (mit Inflation angepasst).
+function makeEngine(RET, START_YEAR, BRET, BYLD, CAPE, TREND, INFS) {
+  const L = RET.length;
+  const G = new Float64Array(L), GB = new Float64Array(L);
+  for (let i = 0; i < L; i++) { G[i] = 1 + RET[i] / 1e5; GB[i] = 1 + BRET[i] / 1e5; }
+  // Zweiter Baustein: 10-jährige Staatsanleihen (historisch) oder Tagesgeld (fester Realzins).
+  // Zinsen werden jährlich versteuert: Abzug der Abgeltungsteuer auf den nominalen Zins.
+  // Marktlage für den Cash-Puffer: Aktien (real, mit Dividenden) mehr als 10 % unter Höchststand / nahe Höchststand
+  // Aktienindex (real, mit Dividenden) und Preisniveau, jeweils zu Monatsbeginn
+  const CUM = new Float64Array(L + 1), CPI = new Float64Array(L + 1);
+  CUM[0] = 1; CPI[0] = 1;
+  for (let i = 0; i < L; i++) { CUM[i + 1] = CUM[i] * (1 + RET[i] / 1e5); CPI[i + 1] = CPI[i] * (1 + INFS[i] / 1e5); }
+  // Budgetfaktor je Monat, nur vom Marktverlauf abhängig: Flexibilität (Markt unter Startniveau) und Inflations-Cap
+  function fillF(p, s, k) {
+    const st = k + s.M, fl = (p.flexPct || 80) / 100, cap = (p.capPct || 5) / 100;
+    for (let t = 0; t < s.N; t++) {
+      let f = 1;
+      if (t >= s.first) f *= (p.survPct ?? 75) / 100;
+      if (p.spAge > 0 && t >= Math.round((p.spAge - p.age) * 12)) f *= (p.spPct ?? 85) / 100;
+      if (t >= s.M) {
+        if (p.flex && CUM[k + t] < CUM[st]) f *= fl;
+        if (p.icap) { const lvl = 1 + cap * (t - s.M) / 12, act = CPI[k + t] / CPI[st]; if (act > lvl) f *= lvl / act; }
+      }
+      s.F[t] = f;
+    }
+    // Bonus (an die Börsenlage gekoppelt) und Hauskredit mit Sondertilgung, je Pfad
+    const bMin = p.bonusMin || 0, bMax = Math.max(bMin, p.bonusMax || 0), saveQ = 1 - (p.bonusKons ?? 50) / 100, tilQ = (p.bonusTil || 0) / 100;
+    let bal = p.hkRest || 0; const rm = (p.hkZins || 0) / 1200, R = p.hkRate || 0;
+    s.hkEnd = bal > 0 ? s.N : 0;
+    for (let t = 0; t < s.N; t++) {
+      let acc = 0, hk = 0; const infl = Math.pow(1.02, t / 12);
+      if (bal > 0) {
+        const pay = Math.min(R, bal * (1 + rm)); bal = bal * (1 + rm) - pay;
+        if (t >= s.M) hk = pay / infl;
+        if (bal <= 0.5) { bal = 0; s.hkEnd = t; }
+      } else if (p.hkRest > 0 && s.hkEnd < s.N && t > s.hkEnd && t < s.M && p.hkFrei) acc += R / infl; // frei gewordene Rate wird gespart
+      if (t < s.M && bMax > 0 && t % 12 === 2) {
+        const i = k + t, r12 = CUM[i] / CUM[Math.max(0, i - 12)] - 1;
+        const fz = p.bonusLink === 0 ? 0.5 : Math.min(1, Math.max(0, (r12 + 0.1) / 0.3));
+        const sv = (bMin + (bMax - bMin) * fz) * saveQ;
+        let til = sv * tilQ; const dep = sv - til;
+        if (til > 0 && bal > 0) { const use = Math.min(til * infl, bal); bal -= use; til -= use / infl; if (bal <= 0.5) { bal = 0; s.hkEnd = t; } }
+        acc += dep + til;
+      }
+      let xin = 0;
+      if (p.saleUse && p.saleAge > p.age && t === Math.round((p.saleAge - p.age) * 12) && p.salePrice) { // Verkaufserlös zuerst in die Sondertilgung
+        let rest = p.salePrice;
+        if (bal > 0) { const use = Math.min(rest * infl, bal); bal -= use; rest -= use / infl; if (bal <= 0.5) { bal = 0; s.hkEnd = t; } }
+        if (t < s.M) acc += rest; else xin += rest;
+      }
+      s.acc[t] = acc; s.hk[t] = hk; s.ip[t] = s.inc[t] - hk + xin;
+    }
+  }
+  // Aktienanteil nach Signal: Bewertung (CAPE 12 → Max, 25 → Min) oder Trend (Kurs über 10-Monats-Schnitt → Max)
+  const WGC = new Map();
+  function glideSeries(p) {
+    const key = [p.glide, p.eqMin, p.eqMax].join('|');
+    if (WGC.has(key)) return WGC.get(key);
+    const a = new Float64Array(L), lo = p.eqMin / 100, hi = p.eqMax / 100;
+    for (let i = 0; i < L; i++) {
+      if (p.glide === 2) a[i] = TREND.charCodeAt(i) === 49 ? hi : lo;
+      else { const c = CAPE[i] / 10; a[i] = !c ? (lo + hi) / 2 : hi - (hi - lo) * Math.min(1, Math.max(0, (c - 12) / 13)); }
+    }
+    WGC.set(key, a); return a;
+  }
+  const GXC = new Map();
+  function altSeries(p) {
+    const key = [p.alt, p.cashReal, p.tax, p.kist || 0].join('|');
+    if (GXC.has(key)) return GXC.get(key);
+    const a = new Float64Array(L), tx = p.tax ? abgBase(p) : 0;
+    if (p.alt === 1) {
+      const g = Math.pow(1 + p.cashReal / 100, 1 / 12), drag = Math.max(0, p.cashReal / 100 + 0.02) / 12 * tx;
+      a.fill(g - drag);
+    } else for (let i = 0; i < L; i++) a[i] = GB[i] - BYLD[i] / 1e4 / 12 * tx;
+    GXC.set(key, a); return a;
+  }
+  const INFL = 0.02, NOW = 2026, DEFL = Math.pow(1 / 1.02, 1 / 12);
+  const ABG = 0.25 * 1.055, TFS = 0.7;
+  const BBG = 5812.5, MINB = 1318.33, BAVFB = 197.75; // KV/PV 2026, monatlich // Abgeltungsteuer + Soli, Teilfreistellung Aktien-ETF
+
+  function est(x) { // § 32a EStG 2026, Grundtarif
+    x = Math.floor(Math.max(0, x));
+    if (x <= 12348) return 0;
+    if (x <= 17799) { const y = (x - 12348) / 1e4; return (914.51 * y + 1400) * y; }
+    if (x <= 69878) { const z = (x - 17799) / 1e4; return (173.10 * z + 2397) * z + 1034.87; }
+    if (x <= 277825) return 0.42 * x - 11135.63;
+    return 0.45 * x - 19470.38;
+  }
+  function incomeTax(zvE, joint) {
+    const e = joint ? 2 * est(zvE / 2) : est(zvE);
+    const fg = joint ? 40700 : 20350;
+    const soli = e <= fg ? 0 : Math.min(0.055 * e, 0.119 * (e - fg));
+    return e + soli;
+  }
+  const abgBase = p => { const k = (p.kist || 0) / 100; const q = 0.25 / (1 + 0.25 * k); return q * (1 + 0.055 + k); }; // Abgeltungsteuer + Soli + Kirchensteuer
+  const estOnly = (zvE, joint) => joint ? 2 * est(zvE / 2) : est(zvE);
+  const BZ = 0.032; // Basiszins Vorabpauschale 2026
+  function pensionShare(year) { return Math.min(1, 0.84 + 0.005 * (year - 2026)); }
+
+  // Feste Zuflüsse je Monat (real, pfadunabhängig). Zählen ab Rentenbeginn;
+  // vorher stecken Miete & Co. in der Sparrate.
+  function streams(p, N, M) {
+    const mo = a => Math.round((a - p.age) * 12);
+    const two = !!p.two;
+    // Lebensende (Monat im Zeitstrahl): Person 1 bis p.end, Person 2 bis p.end2 (ihr Alter)
+    const d1 = two ? Math.min(N, mo(p.end)) : N, d2 = two ? Math.min(N, Math.round((p.end2 - p.age2) * 12)) : 0;
+    const p2Start = two ? Math.round((p.pensionAge2 - p.age2) * 12) : N;
+    const bavG = (1 + p.bavAdj / 100) / (1 + INFL) - 1, bav0 = mo(p.bavAge);
+    const A = () => new Float64Array(N);
+    const r1 = A(), r2 = A(), w1 = A(), w2 = A(), b1 = A(), b2 = A(), mi = A(), kr = A();
+    const rentEnd = p.saleAge > p.age ? mo(p.saleAge) : N, loanEnd = Math.min(rentEnd, p.loanEnd > p.age ? mo(p.loanEnd) : (p.loan ? N : 0));
+    const FB = 1122.53, NET = 0.86; // Freibetrag Hinterbliebenenrente ab 07/2026, pauschaler Abzug bei eigener Rente
+    for (let t = M; t < N; t++) {
+      const bv = p.bav && t >= bav0 ? p.bav * Math.pow(1 + bavG, Math.max(0, Math.floor((t - bav0) / 12))) : 0;
+      if (t < d1) { if (t >= mo(p.pensionAge)) r1[t] = p.pension; b1[t] = bv; }
+      else if (two && t < d2) b2[t] = bv * (p.bavSurv ?? 60) / 100; // Hinterbliebenenleistung Betriebsrente
+      if (two && t < d2 && t >= p2Start) r2[t] = p.pension2;
+      if (two && t >= d1 && t < d2) { // Person 2 bekommt Witwenrente aus Rente 1
+        const own = (r2[t] + b2[t]) * NET; w2[t] = Math.max(0, 0.55 * p.pension - 0.4 * Math.max(0, own - FB));
+      }
+      if (two && t >= d2 && t < d1) { // Person 1 bekommt Witwerrente aus Rente 2
+        const own = (r1[t] + b1[t]) * NET; w1[t] = Math.max(0, 0.55 * p.pension2 - 0.4 * Math.max(0, own - FB));
+      }
+      if (t < rentEnd) mi[t] = p.rent;
+      if (t < loanEnd) kr[t] = -p.loan;
+    }
+    const pf = A(); if (p.careAge > 0 && p.careCost > 0) for (let t = Math.max(M, mo(p.careAge)); t < (two ? Math.max(d1, d2) : N); t++) pf[t] = -p.careCost;
+    const parts = { rente: A(), witwe: A(), bav: A(), miete: mi, kredit: kr, pflege: pf }, inc = A();
+    for (let t = 0; t < N; t++) {
+      parts.rente[t] = r1[t] + r2[t]; parts.witwe[t] = w1[t] + w2[t]; parts.bav[t] = b1[t] + b2[t];
+      inc[t] = parts.rente[t] + parts.witwe[t] + parts.bav[t] + mi[t] + kr[t] + pf[t];
+    }
+    // Kranken- und Pflegeversicherung (Stand 2026), ab Rentenbeginn, je Person
+    const kv = A(), kvCap = A(), kvDed = A(), kvGap = A(), kvRoom = A();
+    if (p.tax) {
+      const z = p.zus / 100, pv = (p.kids ? 3.6 : 4.2) / 100;
+      const rRente = 0.073 + z / 2, rFull = 0.146 + z, rFrei = 0.14 + z;
+      const rentT = p.rent ? p.rentTaxable / p.rent : 0;
+      const multS = (!two && p.joint) ? 2 : 1;
+      const person = (kind, pkvPrem, pkvT, t, r, b, m, kvdr, mult) => { // liefert Beitrag; setzt kvCap etc. für Depotgewinne
+        if (kind === 2) { const prem = pkvPrem * Math.pow(1 + p.pkvG / 100, pkvT / 12), sub = Math.min(r * rRente, prem / 2); return { c: prem - sub, ded: 0.8 * prem - sub }; }
+        if (kvdr) { const capF = Math.min(1, BBG * mult / Math.max(1, r + b)); const c = (r * (rRente + pv) + Math.max(0, b - (b > BAVFB ? BAVFB : b)) * rFull + (b > BAVFB ? b * pv : 0)) * capF; return { c, ded: c * 0.96 }; }
+        const base = r + b + m, cap = BBG * mult, minb = MINB * mult, baseC = Math.min(base, cap), other = Math.max(0, baseC - r);
+        const c = Math.min(r, cap) * (rRente + pv) + other * (rFrei + pv) + Math.max(0, minb - base) * (rFrei + pv);
+        return { c, ded: c * 0.96, cr: rFrei + pv, gap: Math.max(0, minb - base), room: Math.max(0, cap - Math.max(base, minb)) };
+      };
+      for (let t = M; t < N; t++) {
+        const m = Math.max(0, mi[t] * rentT), alive1 = t < d1, alive2 = two && t < d2;
+        let c = 0, ded = 0, gainSet = false;
+        const use = o => { c += o.c; ded += o.ded; if (o.cr !== undefined && !gainSet) { kvCap[t] = o.cr; kvGap[t] = o.gap; kvRoom[t] = o.room; gainSet = true; } };
+        if (alive1) use(person(p.kv, p.pkv, t - M, t, r1[t] + w1[t], b1[t], alive2 ? m / 2 : m, p.kv === 0 && t >= mo(p.pensionAge), multS));
+        if (alive2) {
+          const own = r2[t] + w2[t] + b2[t] > 0;
+          if (p.kv2 === 2) use(person(2, p.pkv2, t - M, t, r2[t] + w2[t], b2[t], 0, false, 1));
+          else if (t >= p2Start || (alive1 ? false : own)) use(person(0, 0, 0, t, r2[t] + w2[t], b2[t], alive1 ? m / 2 : m, t >= p2Start, 1));
+          else if (alive1 && p.kv === 2) use(person(1, 0, 0, t, 0, 0, m / 2, false, 1)); // Partner privat: keine Familienversicherung
+          // sonst familienversichert: kein Beitrag
+        }
+        kv[t] = -c; kvDed[t] = ded; inc[t] -= c;
+      }
+    }
+    parts.kv = kv;
+    // Einkommensteuer (KV/PV als Sonderausgaben abziehbar); zu zweit Splitting bis ein Jahr nach dem ersten Todesfall
+    const st = A(), abg = A(); abg.fill(abgBase(p));
+    if (p.tax) {
+      const sh1 = pensionShare(NOW + Math.max(0, Math.floor(p.pensionAge - p.age)));
+      const sh2 = two ? pensionShare(NOW + Math.max(0, Math.floor(p.pensionAge2 - p.age2))) : 1;
+      const rentTaxable = p.rent ? (p.rentTaxable / p.rent) : 0, first = two ? Math.min(d1, d2) : N;
+      for (let t = M; t < N; t++) {
+        const bavY = parts.bav[t] * 12;
+        const zvE = (r1[t] + w2[t]) * 12 * sh1 + (r2[t] + w1[t]) * 12 * sh2 + Math.max(0, bavY - (bavY ? 102 : 0)) + mi[t] * 12 * rentTaxable - 36 - kvDed[t] * 12;
+        const joint = two ? t < first + 12 : !!p.joint;
+        const k = (p.kist || 0) / 100;
+        st[t] = -(incomeTax(zvE, joint) + k * estOnly(zvE, joint)) / 12; inc[t] += st[t];
+        if (p.guenst ?? 1) { const mr = (estOnly(zvE + 1000, joint) - estOnly(zvE, joint)) / 1000 * (1 + k); if (mr < abg[t]) abg[t] = mr; }
+      }
+    }
+    parts.steuer = st;
+    const lump = A();
+    const add = (amt, a) => { const t = mo(a); if (amt && t >= 0 && t < N) lump[t] += amt; };
+    add(p.lump, p.lumpAge);
+    // Ereignisliste: einmalig (optional alle n Jahre wiederholt) oder monatlich von–bis; negative Beträge sind Ausgaben
+    for (const e of (p.events || [])) {
+      if (!e || !e.a) continue;
+      if (e.m === 1) { const a = Math.max(0, mo(e.from)), b = Math.min(N, mo(Math.max(e.from, e.to || e.from) + 1)); for (let t = a; t < b; t++) lump[t] += e.a; }
+      else { const ev = e.every > 0 ? e.every : 0; let age = e.from; do { add(e.a, age); age += ev; } while (ev && age <= (e.to || e.from)); }
+    }
+    if (p.saleAge > p.age && !p.saleUse) add(p.salePrice, p.saleAge);
+    const first = two ? Math.min(d1, d2) : N;
+    return { inc, lump, parts, kvCap, kvGap, kvRoom, first, d1, d2, abg };
+  }
+
+  function setup(p) {
+    const N = Math.max(12, Math.round(Math.max(p.end - p.age, p.two ? p.end2 - p.age2 : 0) * 12));
+    const M = Math.max(0, Math.min(N - 12, Math.round((p.retire - p.age) * 12)));
+    const cost = Math.pow(1 - p.ter / 100, 1 / 12);
+    const wA = Math.min(1, Math.max(0, (p.eqAcc ?? 100) / 100)), wR = Math.min(1, Math.max(0, (p.eqRet ?? 100) / 100));
+    const GC = altSeries({ alt: 1, cashReal: p.cashReal ?? 0, tax: p.tax })[0];
+    const hc = Math.pow(1 - (p.haircut || 0) / 100, 1 / 12); // Stresstest: Aktienrendite real um x Prozentpunkte p. a. gekürzt
+    return { N, M, cost, hc, wA, wR, GC, F: new Float64Array(N), acc: new Float64Array(N), hk: new Float64Array(N), ip: new Float64Array(N), WG: p.glide ? glideSeries(p) : null, GX: altSeries(p), paths: L - N + 1, d: new Float64Array(N), K: new Float64Array(N), ...streams(p, N, M) };
+  }
+
+  // Simuliert einen Pfad mit Budget W, inkl. Abgeltungsteuer auf realisierte Gewinne.
+  // Füllt s.d/s.K (lineare Näherung der Brutto-Entnahme um W) und liefert optional Jahreswerte.
+  function sim(p, s, k, W, rec) {
+    let V = p.depot, B = Math.min(p.depot, Math.max(0, p.basis)), free = 0, capY = 0, kvY = 0, ratio = 1, Vs = 0, gy = 1;
+    const pb = (p.joint || p.two) ? 2000 : 1000;
+    for (let t = 0; t < s.N; t++) {
+      const i = k + t, w = t < s.M ? s.wA : (s.WG ? s.WG[i] : s.wR), g = (w * G[i] * s.hc + (1 - w) * s.GX[i]) * s.cost, l = s.lump[t];
+      if (t % 12 === 0) free = pb;
+      if (t < s.M) {
+        const add = p.save + s.acc[t] + l;
+        if (add >= 0) B += add; else if (V > 0) B *= Math.max(0, V + add) / V;
+        V = Math.max(0, V + add);
+      } else {
+        const need = W * s.F[t] - s.ip[t] - l;
+        if (need <= 0 || !p.tax) {
+          s.d[t] = 1; s.K[t] = s.ip[t] + l;
+          if (need <= 0) { V -= need; B -= need; }
+          else { const x = Math.min(V, need); if (V > 0) B -= x * B / V; V -= x; }
+        } else {
+          const gs = V > 0 ? Math.max(0, 1 - B / V) : 0, kr = s.kvCap[t], gap = s.kvGap[t], room = s.kvRoom[t];
+          let x = need * ratio, tax = 0, kvc = 0, gain = 0;
+          for (let i = 0; i < 3; i++) {
+            gain = x * gs * TFS;
+            tax = Math.max(0, gain - free) * s.abg[t];
+            kvc = kr * Math.min(room, Math.max(0, gain - gap));
+            x = need + tax + kvc;
+          }
+          ratio = x / need;
+          gain = x * gs * TFS;
+          const marg = TFS * gs * ((gain > free ? s.abg[t] : 0) + (gain > gap && gain < gap + room ? kr : 0));
+          const dd = 1 / (1 - marg);
+          s.d[t] = dd; s.K[t] = W * s.F[t] - x / dd;
+          free = Math.max(0, free - gain);
+          capY += tax; kvY += kvc;
+          x = Math.min(V, x);
+          if (V > 0) B -= x * B / V;
+          V -= x;
+        }
+      }
+      if (t % 12 === 0) { Vs = V; gy = 1; }
+      V *= g; gy *= g; B *= DEFL; if (B > V) B = Math.max(V, 0); // Einstandswert ist nominal: real schrumpft er mit der Inflation
+      if (p.tax && (t + 1) % 12 === 0) { // Vorabpauschale und Sparerpauschbetrag zum Jahresende
+        if (p.vp ?? 1) { const vp = w * Math.min(BZ * 0.7 * Vs, Math.max(0, gy * 1.02 - 1) * Vs), tb = vp * TFS, tf = Math.min(free, tb); free -= tf; const tx = (tb - tf) * s.abg[t]; V -= tx; B += vp; capY += tx; }
+        if (p.harvest ?? 1) { const h = Math.min(free / TFS, Math.max(0, V - B)); B += h; free -= h * TFS; }
+      }
+      if (rec && t >= s.M && W * s.F[t] < rec.minB) rec.minB = W * s.F[t];
+      if (rec && (t + 1) % 12 === 0) { rec.v.push(Math.max(0, V)); rec.cap.push(capY / 12); rec.kv.push(kvY / 12); rec.bud.push(W * s.F[t]); capY = 0; kvY = 0; }
+    }
+  }
+
+  // Simulation mit Entnahmeregeln (Cash-Puffer, Leitplanken). Liefert, ob das Geld bis zum Ende reicht.
+  function run(p, s, k, W, rec) {
+    let V = p.depot, B = Math.min(p.depot, Math.max(0, p.basis)), C = 0, free = 0, capY = 0, kvY = 0, ratio = 1, Vs = 0, gy = 1;
+    let bud = W, wr0 = -1, minB = W, ok = true;
+    const pb = (p.joint || p.two) ? 2000 : 1000, bufP = (p.bufPct || 0) / 100, exitM = (p.bufExit || 3) * 12, floor = W * (p.gFloor || 80) / 100, st = k + s.M;
+    const sell = (n, t) => { // Nettobetrag n aus dem Depot holen, mit Abgeltungsteuer und Kassenbeiträgen auf Gewinne
+      if (!p.tax) return n;
+      const gs = V > 0 ? Math.max(0, 1 - B / V) : 0, kr = s.kvCap[t], gap = s.kvGap[t], room = s.kvRoom[t];
+      let x = n * ratio, tax = 0, kvc = 0, gain = 0;
+      for (let j = 0; j < 3; j++) { gain = x * gs * TFS; tax = Math.max(0, gain - free) * s.abg[t]; kvc = kr * Math.min(room, Math.max(0, gain - gap)); x = n + tax + kvc; }
+      ratio = x / n; free = Math.max(0, free - x * gs * TFS); capY += tax; kvY += kvc;
+      return x;
+    };
+    const take = x => { if (V > 0) B -= Math.min(x, V) * B / V; V -= x; };
+    for (let t = 0; t < s.N; t++) {
+      const i = k + t, w = t < s.M ? s.wA : (s.WG ? s.WG[i] : s.wR), g = (w * G[i] * s.hc + (1 - w) * s.GX[i]) * s.cost, l = s.lump[t];
+      if (t % 12 === 0) free = pb;
+      if (t < s.M) {
+        const add = p.save + s.acc[t] + l;
+        if (add >= 0) B += add; else if (V > 0) B *= Math.max(0, V + add) / V;
+        V = Math.max(0, V + add);
+      } else {
+        if (t === s.M && bufP > 0) { const a = V * bufP; take(a); C = a; } // Puffer aus dem Vermögen bei Entnahmebeginn
+        if (p.guard && (t - s.M) % 12 === 0) {
+          const tot = V + C, wr = tot > 0 ? Math.max(0, bud - s.ip[t]) / tot : 1;
+          if (wr0 < 0) wr0 = wr;
+          else if (wr0 > 0) { if (wr > wr0 * 1.2) bud = Math.max(floor, bud * 0.9); else if (wr < wr0 * 0.8) bud = Math.min(W, bud * 1.1); }
+          if (bud < minB) minB = bud;
+        }
+        const be = bud * s.F[t]; if (be < minB) minB = be;
+        let need = be - s.ip[t] - l;
+        if (need <= 0) { V -= need; B -= need; }
+        else {
+          if (C > 0 && (CUM[i] < 0.8 * CUM[st] || t - s.M >= exitM)) { const x = Math.min(C, need); C -= x; need -= x; }
+          if (need > 0) {
+            const x = sell(need, t);
+            if (x > V) { ok = false; if (!rec) return false; V = 0; B = 0; } else take(x);
+          }
+        }
+      }
+      if (t % 12 === 0) { Vs = V; gy = 1; }
+      V *= g; gy *= g; C *= s.GC; B *= DEFL; if (B > V) B = Math.max(V, 0);
+      if (p.tax && (t + 1) % 12 === 0) {
+        if (p.vp ?? 1) { const vp = w * Math.min(BZ * 0.7 * Vs, Math.max(0, gy * 1.02 - 1) * Vs), tb = vp * TFS, tf = Math.min(free, tb); free -= tf; const tx = (tb - tf) * s.abg[t]; V -= tx; B += vp; capY += tx; }
+        if (p.harvest ?? 1) { const h = Math.min(free / TFS, Math.max(0, V - B)); B += h; free -= h * TFS; }
+      }
+      if (rec && (t + 1) % 12 === 0) { rec.v.push(Math.max(0, V + C)); rec.cap.push(capY / 12); rec.kv.push(kvY / 12); rec.bud.push(bud * s.F[t]); capY = 0; kvY = 0; }
+    }
+    if (rec) rec.minB = minB;
+    return ok;
+  }
+  const ruleMode = p => (p.bufPct > 0) || !!p.guard;
+
+  // Höchstes konstantes reales Monatsbudget (netto) je Startmonat, bei dem das Depot nie ins Minus fällt
+  let ITER = 2;
+  function maxWithdrawals(p) {
+    const s = setup(p);
+    const out = new Float64Array(Math.max(0, s.paths));
+    const solve = k => {
+      let a = p.depot, b = 0, best = Infinity;
+      for (let t = 0; t < s.N; t++) {
+        const i = k + t, w = t < s.M ? s.wA : (s.WG ? s.WG[i] : s.wR), g = (w * G[i] * s.hc + (1 - w) * s.GX[i]) * s.cost;
+        if (t < s.M) { a = (a + p.save + s.acc[t] + s.lump[t]) * g; if (a < 0) return -Infinity; }
+        else {
+          const a2 = a + s.d[t] * s.K[t], b2 = b + s.d[t] * s.F[t];
+          const c = a2 / b2; if (c < best) best = c;
+          a = a2 * g; b = b2 * g;
+        }
+      }
+      return best;
+    };
+    for (let k = 0; k < s.paths; k++) {
+      fillF(p, s, k);
+      for (let t = 0; t < s.N; t++) { s.d[t] = 1; s.K[t] = s.ip[t] + s.lump[t]; }
+      let W = solve(k);
+      if (ruleMode(p)) { // Bisektion mit voller Simulation
+        if (!isFinite(W) || !run(p, s, k, 0, null)) { out[k] = -Infinity; continue; }
+        let lo = 0, hi = Math.max(50, W) * (p.guard ? 1.8 : 1.3);
+        for (let e = 0; e < 4 && run(p, s, k, hi, null); e++) { lo = hi; hi *= 1.6; }
+        while (hi - lo > 5) { const mid = (lo + hi) / 2; if (run(p, s, k, mid, null)) lo = mid; else hi = mid; }
+        out[k] = lo; continue;
+      }
+      if (p.tax && isFinite(W)) for (let it = 0; it < ITER; it++) { sim(p, s, k, W, null); W = solve(k); }
+      out[k] = W;
+    }
+    return out;
+  }
+
+  // Depotverläufe (real) und Abgeltungsteuer je Jahr für ein festes Budget W
+  function paths(p, W) {
+    const s = setup(p);
+    const res = [], cap = [], kvc = [], bud = [], minB = [], hkE = [], hkY = [], accY = [];
+    const rm = ruleMode(p);
+    for (let k = 0; k < s.paths; k++) {
+      const rec = { v: [p.depot], cap: [], kv: [], bud: [], minB: W };
+      fillF(p, s, k);
+      if (rm) run(p, s, k, W, rec); else sim(p, s, k, W, rec);
+      res.push(rec.v); cap.push(rec.cap); kvc.push(rec.kv); bud.push(rec.bud); minB.push(rec.minB); hkE.push(s.hkEnd); hkY.push(Array.from({ length: Math.ceil(s.N / 12) }, (_, y) => s.hk[Math.min(s.N - 1, y * 12)])); accY.push(s.acc.reduce((u, v) => u + v, 0));
+    }
+    return { res, cap, kvc, bud, minB, hkE, hkY, accY, years: Math.ceil(s.N / 12), s };
+  }
+
+  function startLabel(k) {
+    const y = START_YEAR + Math.floor(k / 12), m = (k % 12) + 1;
+    return String(m).padStart(2, '0') + '/' + y;
+  }
+
+  return { setIter: n => { ITER = n; }, maxWithdrawals, paths, setup, startLabel, incomeTax, L };
+}
+if (typeof module !== 'undefined') module.exports = makeEngine;
+
+</script>
+<script>
+{
+const E=makeEngine(RET,1871,BRET,BYLD,CAPE,TREND,INFS);
+const fmt=n=>new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(n);
+const eur=n=>isFinite(n)?fmt(Math.round(n/10)*10)+' €':'nicht finanzierbar';
+const pct=v=>String(v).replace('.',',')+' %';
+const sgn=n=>(n>=0?'+':'−')+fmt(Math.abs(Math.round(n/10)*10))+' €';
+const RISKS=[[0,'Immer'],[0.01,'99 %'],[0.05,'95 %'],[0.5,'50 %']];
+const SAMPLE={age:42,end:95,depot:180000,basis:140000,save:1200,pensNow:900,pensReg:1400,regAge:67,y45:0,pension:1400,pensionAge:67,bav:250,bavAge:65,bavAdj:1,rent:700,rentTaxable:400,loan:450,loanEnd:62,saleAge:0,salePrice:0,retire:60,goal:3000,lump:0,lumpAge:70,ter:0.2,eqAcc:100,eqRet:100,alt:0,cashReal:0,kist:0,vp:1,harvest:1,guenst:1,haircut:0,spAge:0,spPct:85,careAge:0,careCost:1500,events:[{n:'Neues Auto',m:0,a:-20000,from:48,to:80,every:8}],two:0,age2:40,end2:95,survPct:75,pensNow2:700,pensReg2:1100,regAge2:67,pensionAge2:67,y45_2:0,kv2:0,pkv2:500,bavSurv:60,saleUse:0,bonusMin:0,bonusMax:0,bonusKons:50,bonusTil:0,bonusLink:1,hkRest:0,hkZins:3.5,hkRate:1000,hkFrei:1,bufPct:0,bufExit:3,flex:0,flexPct:80,icap:0,capPct:5,guard:0,gFloor:80,glide:0,eqMin:40,eqMax:100,risk:0.01,tax:true,joint:0,kv:0,zus:2.9,kids:1,pkv:650,pkvG:1};
+const MIG=s=>('pensNow' in s)?{}:{pensNow:s.pension,pensReg:s.pension,regAge:Math.max(67,s.pensionAge||67),y45:0};
+const NEWF={bav:0,bavAge:67,bavAdj:1,rent:0,loan:0,loanEnd:0,saleAge:0,salePrice:0};
+const KEY='rentenplaner-v1';
+let P={...SAMPLE},own=false,LTS=0;
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.p){P={...SAMPLE,...(s.own&&!('bav' in s.p)?NEWF:{}),...(s.own&&!('basis' in s.p)?{basis:s.p.depot,rentTaxable:s.p.rent||0,joint:0}:{}),...s.p,...(s.own?MIG(s.p):{})};if(s.own&&!('events' in s.p)){P.events=P.lump?[{n:'Einmalbetrag',m:0,a:P.lump,from:P.lumpAge}]:[];P.lump=0}own=!!s.own;LTS=s.ts||0}}catch(e){}
+if(!RISKS.some(r=>r[0]===P.risk))P.risk=0.01;
+let lastPay=null;
+const save=()=>{const pl=JSON.stringify({p:P,v:typeof VARS!=='undefined'?VARS:null,c:typeof CHK!=='undefined'?CHK:null});if(pl===lastPay)return;if(lastPay!==null)LTS=Date.now();lastPay=pl;try{localStorage.setItem(KEY,JSON.stringify({p:P,own,ts:LTS}))}catch(e){}if(typeof cloudSave==='function')cloudSave()};
+const $=id=>document.getElementById(id);
+const INCLAUDE_EARLY=(()=>{try{return !!window.claude||window.self!==window.top||/claude/i.test(location.hostname)}catch(e){return true}})();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Gesetzliche Rente aus der Renteninformation: Anwartschaft wächst bis zum Ausstieg, Abschlag 0,3 %/Monat (max. 14,4 %, frühestens 63), Zuschlag 0,5 %/Monat
+function pens(X,r){
+  const reg=X.regAge||67,yrs=Math.max(1,reg-X.age),work=Math.max(0,Math.min(r,reg)-X.age);
+  const base=X.pensNow+(X.pensReg-X.pensNow)*work/yrs;
+  const start=Math.max(63,X.pensionAge);
+  const early=(X.y45&&start>=reg-2)?0:Math.min(48,Math.max(0,Math.round((reg-start)*12)));
+  const late=Math.max(0,Math.round((start-reg)*12));
+  return {base,start,early,late,amount:Math.max(0,base*(1-0.003*early+0.005*late))};
+}
+const pens2=(X,r)=>pens({age:X.age2,pensNow:X.pensNow2,pensReg:X.pensReg2,regAge:X.regAge2,pensionAge:X.pensionAge2,y45:X.y45_2},X.age2+(r-X.age));
+const eff=(X,r)=>{const rr=r===undefined?X.retire:r,pp=pens(X,rr),p2=X.two?pens2(X,rr):{amount:0,start:67};return {...X,retire:rr,pension:pp.amount,pensionAge:pp.start,pension2:p2.amount,pensionAge2:p2.start}};
+const KEYF=['kist','vp','harvest','guenst','haircut','spAge','spPct','careAge','careCost','events','two','age2','end2','survPct','pensNow2','pensReg2','regAge2','pensionAge2','y45_2','kv2','pkv2','bavSurv','saleUse','bonusMin','bonusMax','bonusKons','bonusTil','bonusLink','hkRest','hkZins','hkRate','hkFrei','bufPct','bufExit','flex','flexPct','icap','capPct','guard','gFloor','glide','eqMin','eqMax','eqAcc','eqRet','alt','cashReal','kv','zus','kids','pkv','pkvG','tax','joint','basis','rentTaxable','age','end','depot','save','pensNow','pensReg','regAge','y45','pensionAge','bav','bavAge','bavAdj','rent','loan','loanEnd','saleAge','salePrice','lump','lumpAge','ter'];
+const pkey=X=>KEYF.map(f=>typeof X[f]==='object'?JSON.stringify(X[f]):X[f]).join('|');
+const CM=new Map();
+function sortedFor(X,r){
+  const k=pkey(X)+'#'+r;
+  if(!CM.has(k)){if(CM.size>400)CM.clear();const w=E.maxWithdrawals(eff(X,r));CM.set(k,{raw:w,s:Array.from(w).sort((a,b)=>a-b)})}
+  return CM.get(k);
+}
+const sorted=r=>sortedFor(P,r);
+const q=(s,risk)=>s.length?s[Math.min(s.length-1,Math.floor(risk*s.length))]:NaN;
+const Wof=X=>q(sortedFor(X,Math.min(Math.max(X.retire,X.age),X.end-5)).s,P.risk);
+function earliestFor(X){const maxR=X.end-5;if(!(q(sortedFor(X,maxR).s,P.risk)>=X.goal))return null;let lo=X.age,hi=maxR;while(lo<hi){const mid=(lo+hi)>>1;if(q(sortedFor(X,mid).s,P.risk)>=X.goal)hi=mid;else lo=mid+1}return lo}
+const isVary=X=>!!(X.guard||X.flex||X.icap||X.spAge>0||X.two);
+const ruleNames=X=>[X.flex?'Flexibel in Krisen':'',X.guard?'Leitplanken':'',X.bufPct?'Cash-Polster':'',X.icap?'Inflationsausgleich begrenzt':'',X.glide==1?'Aktienanteil nach Bewertung':X.glide==2?'Aktienanteil nach Trend':''].filter(Boolean);
+let view={};
+
+// ---------- Reiter ----------
+const TABS=['ergebnis','strategien','vergleichen','angaben'];
+let curTab='ergebnis';
+function showTab(){
+  const h=(location.hash||'').slice(1);curTab=TABS.includes(h)?h:'ergebnis';
+  for(const x of TABS)$('p-'+x).hidden=x!==curTab;
+  document.querySelectorAll('.tabs a').forEach(a=>{if(a.dataset.tab===curTab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(curTab==='strategien')scheduleStrat();
+  if(curTab==='vergleichen'){scheduleVars();if(!CHK)fillCheck()}
+  if(curTab==='angaben'){renderCards();renderEvents()}
+}
+window.addEventListener('hashchange',showTab);
+
+// ---------- Ergebnis ----------
+function update(){
+  const maxR=P.end-5;P.retire=Math.min(Math.max(P.retire,P.age),maxR);
+  const cur=sorted(P.retire),W=q(cur.s,P.risk);
+  let worstK=0;cur.raw.forEach((x,i)=>{if(x<cur.raw[worstK])worstK=i});
+  const vary=isVary(P),n=cur.s.length,okShare=cur.s.filter(x=>x>=P.goal).length/n;
+  view={W,worstK,okShare,n,cur,rm:P.bufPct>0||!!P.guard,pr:isFinite(W)?E.paths(eff(P),Math.max(0,W)):null};
+  const minQ=vary&&view.pr?q(view.pr.minB.slice().sort((a,b)=>a-b),P.risk):null;
+  $('heroLab').textContent=(P.two?'Ihr könnt':'Du kannst')+' ab '+P.retire+(vary?' anfangs':'')+' monatlich ausgeben';
+  $('heroNum').textContent=eur(W);
+  const diff=W-P.goal;
+  $('verdict').textContent=!isFinite(W)?'Mit diesen Angaben reicht das Geld schon vor dem Ausstieg nicht.':diff>=0?'Das reicht für dein Wunschbudget von '+eur(P.goal)+', mit '+eur(diff)+' Luft.':'Für dein Wunschbudget von '+eur(P.goal)+' fehlen '+eur(-diff)+'.';
+  $('earliest').textContent='Frühester Ausstieg für dein Wunschbudget wird berechnet …';
+  $('seg').innerHTML=RISKS.map(([r,l])=>'<button type="button" data-r="'+r+'" aria-pressed="'+(r===P.risk)+'">'+l+'</button>').join('');
+  const qr=$('qRetire');qr.min=P.age;qr.max=maxR;qr.value=P.retire;$('qRetireOut').textContent=P.retire;
+  if(document.activeElement!==$('qGoal'))$('qGoal').value=P.goal;
+  $('sampleTag').hidden=own;$('startWiz').hidden=own;
+  const notes=[P.tax?'Nach Steuern und Krankenversicherung, in heutiger Kaufkraft.':'Vor Steuern und Krankenversicherung, in heutiger Kaufkraft.'];
+  if(minQ!==null&&minQ<W-1)notes.push('In schlechten Phasen zeitweise nur '+eur(minQ)+'.');
+  $('heroNote').textContent=notes.join(' ');
+  // Statuszeile
+  const rn=ruleNames(P);
+  const st=[['#strategien','Strategie',rn.length?rn.join(', '):'gleichbleibend'],['#strategien','Märkte',P.haircut==2.3?'ohne USA':P.haircut==1.4?'weltweit':'USA'],['#angaben','Aktien im Ruhestand',P.glide?'nach Signal':P.eqRet+' %']];
+  $('status').innerHTML=st.map(([h,l,v])=>'<a href="'+h+'">'+l+':<b>'+esc(v)+'</b></a>').join('');
+  // Auf einen Blick
+  const g=[['Dein Wunsch hätte gereicht in',Math.round(okShare*100)+' %','der historischen Verläufe']];
+  if(P.tax&&view.pr){const s=view.pr.s,t=s.M,y=Math.floor(t/12),med=a=>{a.sort((x,z)=>x-z);return a[a.length>>1]};const tx=-s.parts.steuer[t]+med(view.pr.cap.map(c=>c[y]||0)),kv=-s.parts.kv[t]+med(view.pr.kvc.map(c=>c[y]||0));g.push(['Abzüge im ersten Ruhestandsjahr',eur(tx+kv)+' / Monat','Steuern '+eur(tx)+', Krankenversicherung '+eur(kv)])}
+  if(P.two&&view.pr){const s=view.pr.s,f=s.first,w=f<s.N?s.parts.witwe[f]:0;g.push(['Für den Hinterbliebenen',eur(Math.max(0,W)*P.survPct/100),P.survPct+' % des Budgets, dazu '+eur(w)+' Hinterbliebenenrente'])}
+  else g.push(['Schlechtester historischer Start',E.startLabel(worstK),'hätte '+eur(cur.raw[worstK])+' erlaubt']);
+  $('glance').innerHTML=g.map(f=>'<div><span class="muted small">'+f[0]+'</span><b>'+f[1]+'</b><span class="muted small">'+f[2]+'</span></div>').join('');
+  // weitere Kennzahlen
+  const facts=[['Historische Verläufe',fmt(n),'Startmonate '+E.startLabel(0)+' bis '+E.startLabel(n-1)],['Im mittleren Verlauf',eur(q(cur.s,.5)),'wäre ab '+P.retire+' möglich gewesen'],['Schlechtester Start',E.startLabel(worstK),'hätte '+eur(cur.raw[worstK])+' erlaubt']];
+  if(view.pr&&P.hkRest>0){const e=view.pr.hkE.map(x=>x>=view.pr.s.N?null:P.age+x/12),ok=e.filter(x=>x!==null).sort((a,b)=>a-b);facts.push(['Hauskredit abbezahlt',ok.length?'mit '+Math.round(ok[ok.length>>1]):'nicht bis '+P.end,ok.length?'im Mittel; je nach Bonus mit '+Math.round(ok[0])+' bis '+Math.round(ok[ok.length-1]):'Rate läuft bis zum Planungsende'])}
+  if(view.pr&&P.bonusMax>0)facts.push(['Bonus ins Depot bis zum Ausstieg',eur(view.pr.accY.slice().sort((a,b)=>a-b)[view.pr.accY.length>>1]),'Summe im Mittel, heutige Kaufkraft']);
+  facts.push(['Richtwert nach Bewertung',(16/Math.sqrt(CAPE[CAPE.length-1]/10)).toFixed(1).replace('.',',')+' % im Jahr','Faustregel 16 % / √Shiller-KGV (heute '+fmt(CAPE[CAPE.length-1]/10)+') als sichere Entnahme vom Depot']);
+  const pp=pens(P,P.retire);facts.push(['Gesetzliche Rente',eur(pp.amount),'ab '+pp.start+(pp.early?', mit '+pct((pp.early*0.3).toFixed(1))+' Abschlag':'')]);
+  $('facts').innerHTML=facts.map(f=>'<div><span class="muted small">'+f[0]+'</span><b>'+f[1]+'</b><span class="muted small">'+f[2]+'</span></div>').join('');
+  $('worstLeg').textContent='Schlechtester Start ('+E.startLabel(worstK)+')';
+  drawFan();drawHist();drawFlow();if(typeof renderScen==='function'&&typeof VARS!=='undefined')renderScen();
+  if(curTab==='angaben'){renderCards();if(!$('evList').contains(document.activeElement))renderEvents()}
+  scheduleHeavy();save();
+}
+
+const fan=$('fan'),hist=$('hist');
+function niceMax(v){const e=Math.pow(10,Math.floor(Math.log10(v||1)));for(const m of [1,2,2.5,5,10])if(m*e>=v)return m*e;return 10*e}
+const short=v=>v>=1e6?(v/1e6).toLocaleString('de-DE',{maximumFractionDigits:2})+' Mio':v>=1e3?(v/1e3).toLocaleString('de-DE',{maximumFractionDigits:1})+' T':fmt(v);
+function drawFan(){
+  const W=fan.clientWidth,H=fan.clientHeight;if(!W||!H||!isFinite(view.W)){fan.innerHTML='';return}
+  if(!view.pr){fan.innerHTML='';return}const {res,years}=view.pr;
+  const pct=[],worst=res[view.worstK];
+  for(let y=0;y<=years;y++){const col=res.map(r=>r[y]).filter(v=>v!==undefined).sort((a,b)=>a-b);if(!col.length)break;pct.push([col[Math.floor(.1*col.length)],col[Math.floor(.5*col.length)],col[Math.floor(.9*col.length)]])}
+  const m={l:68,r:16,t:16,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const ri=Math.min(pct.length-1,P.retire-P.age);const ymax=niceMax(Math.max(pct[ri][2]*1.25,...pct.map(p=>p[1]*1.2),...worst));const clip='<clipPath id="fc"><rect x="'+m.l+'" y="'+m.t+'" width="'+iw+'" height="'+ih+'"/></clipPath>';
+  const X=i=>m.l+i/(pct.length-1)*iw,Y=v=>m.t+ih-Math.min(v,ymax*1.02)/ymax*ih;
+  let g='';for(let k=0;k<=4;k++){const v=ymax*k/4;g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--rule)"/><text x="'+(m.l-8)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+short(v)+'</text>'}
+  const step=W<520?10:5;for(let i=0;i<pct.length;i++){const a=P.age+i;if(a%step===0)g+='<text x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle">'+a+'</text>'}
+  const band='M'+pct.map((p,i)=>X(i)+','+Y(p[2])).join('L')+'L'+pct.map((p,i)=>X(i)+','+Y(p[0])).reverse().join('L')+'Z';
+  const line=k=>'M'+pct.map((p,i)=>X(i)+','+Y(p[k])).join('L');
+  const wl='M'+worst.slice(0,pct.length).map((v,i)=>X(i)+','+Y(v)).join('L');
+  const rx=X(P.retire-P.age);
+  fan.innerHTML=clip+g+'<path d="'+band+'" fill="var(--band)" clip-path="url(#fc)"/><path d="'+line(1)+'" fill="none" stroke="var(--ink)" stroke-width="2.5"/><path d="'+wl+'" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/><line x1="'+rx+'" x2="'+rx+'" y1="'+m.t+'" y2="'+(m.t+ih)+'" stroke="var(--ink)" stroke-width="1"/><text x="'+(rx+6)+'" y="'+(m.t+12)+'" style="fill:var(--ink)">Ausstieg '+P.retire+'</text>';
+}
+function drawHist(){
+  const W=hist.clientWidth,H=hist.clientHeight,raw=view.cur&&view.cur.raw;if(!W||!H||!raw||!raw.length){hist.innerHTML='';return}
+  const m={l:58,r:12,t:14,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,n=raw.length;
+  const cap=niceMax(Math.max(P.goal*1.3,q(view.cur.s,.9)));
+  const X=i=>m.l+i/(n-1)*iw,Y=v=>m.t+ih-Math.max(0,Math.min(v,cap))/cap*ih;
+  let g='';for(let k=0;k<=4;k++){const v=cap*k/4;g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--rule)"/><text x="'+(m.l-8)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+short(v)+'</text>'}
+  const yStep=W<520?40:20;for(let i=0;i<n;i+=12){const y=1871+i/12;if(y%yStep===0)g+='<text x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle">'+y+'</text>'}
+  let d='M'+X(0)+','+Y(0);for(let i=0;i<n;i++)d+='L'+X(i).toFixed(1)+','+Y(raw[i]).toFixed(1);d+='L'+X(n-1)+','+Y(0)+'Z';
+  const wk=view.worstK;
+  hist.innerHTML=g+'<path d="'+d+'" fill="var(--band)" stroke="var(--ink)" stroke-width="1"/><line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(P.goal)+'" y2="'+Y(P.goal)+'" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/><text x="'+(W-m.r)+'" y="'+(Y(P.goal)-8)+'" text-anchor="end" style="fill:var(--ink)">Wunsch '+eur(P.goal)+'</text><circle cx="'+X(wk)+'" cy="'+Y(raw[wk])+'" r="4" fill="var(--ink)"/><text x="'+Math.min(X(wk)+8,W-90)+'" y="'+Math.min(Y(raw[wk])+18,m.t+ih-6)+'" style="fill:var(--ink)">'+E.startLabel(wk)+'</text>';
+}
+
+const flow=$('flow');
+const FC=[['depot','Aus dem Depot','var(--band)'],['rente','Gesetzliche Rente','var(--ink)'],['witwe','Hinterbliebenenrente','#4a4a4a'],['bav','Betriebsrente','#8a8a8a'],['miete','Mietüberschuss','#2fbf71'],['kredit','Kreditrate','#e4572e'],['hk','Hauskredit','#9c4a1a'],['pflege','Pflegekosten','#8e44ad'],['ev','Ereignisse','#d35400'],['kv','Kranken- und Pflegeversicherung','#5b8def'],['steuer','Einkommensteuer','#f2b705'],['abg','Abgeltungsteuer','#b07d00']];
+function drawFlow(){
+  const W=flow.clientWidth,H=flow.clientHeight;if(!W||!H||!isFinite(view.W)){flow.innerHTML='';return}
+  const s=E.setup(eff(P)),B0=Math.max(0,view.W),yrs=[];const medA=a=>{a=a.slice().sort((x,z)=>x-z);return a[Math.floor(a.length/2)]};
+  for(let t=s.M;t<s.N;t+=12){const y=Math.floor(t/12),o={age:P.age+y},B=view.pr?medA(view.pr.bud.map(b=>b[y-1]??b[0]??B0)):B0;for(const k of ['rente','witwe','bav','miete','kredit','steuer','kv','pflege'])o[k]=s.parts[k][t];{let su=0;for(let u=t;u<Math.min(s.N,t+12);u++)su+=s.lump[u];o.ev=su/12}let ab=0,kc=0;if(P.tax&&view.pr){const med=a=>{a.sort((x,z)=>x-z);return a[Math.floor(a.length/2)]};ab=med(view.pr.cap.map(x=>x[y]||0));kc=med(view.pr.kvc.map(x=>x[y]||0))}o.hk=view.pr?-medA(view.pr.hkY.map(x=>x[y]||0)):0;o.abg=-ab;o.kv-=kc;o.depot=B-o.rente-o.witwe-o.bav-o.miete-o.kredit-o.steuer-o.abg-o.kv-o.hk-o.pflege-o.ev;yrs.push(o)}
+  if(!yrs.length){flow.innerHTML='';return}
+  const pos=o=>FC.reduce((a,[k])=>a+Math.max(0,k==='depot'?o.depot:o[k]||0),0),neg=o=>FC.reduce((a,[k])=>a+Math.max(0,-(k==='depot'?o.depot:o[k]||0)),0);
+  const mx=Math.max(...yrs.map(pos))*1.05,e10=Math.pow(10,Math.floor(Math.log10(mx||1))),top=[1,2,4,6,8,10].map(x=>x*e10).find(x=>x>=mx),bot=Math.max(...yrs.map(neg));
+  const m={l:58,r:12,t:12,b:30},iw=W-m.l-m.r,ih=H-m.t-m.b,span=top+bot;
+  const Y=v=>m.t+(top-v)/span*ih,bw=iw/yrs.length;
+  let g='';for(let k=0;k<=4;k++){const v=top*k/4;g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--rule)"/><text x="'+(m.l-8)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+short(v)+'</text>'}
+  const step=W<520?10:5;
+  yrs.forEach((o,i)=>{const x=m.l+i*bw+bw*.12,w=Math.max(1,bw*.76);let up=0,dn=0;
+    for(const [k,,c] of FC){const v=k==='depot'?o.depot:o[k];if(!v)continue;
+      if(v>0){g+='<rect x="'+x+'" y="'+Y(up+v)+'" width="'+w+'" height="'+(Y(up)-Y(up+v))+'" fill="'+c+'"/>';up+=v}
+      else{g+='<rect x="'+x+'" y="'+Y(-dn)+'" width="'+w+'" height="'+(Y(-dn+v)-Y(-dn))+'" fill="'+(k==='depot'?'none':c)+'"'+(k==='depot'?' stroke="var(--ink)"':'')+'/>';dn-=v}}
+    if(o.age%step===0)g+='<text x="'+(x+w/2)+'" y="'+(H-8)+'" text-anchor="middle">'+o.age+'</text>'});
+  g+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--ink)"/>';
+  flow.innerHTML=g;
+  const used=FC.filter(([k])=>yrs.some(o=>(k==='depot'?o.depot>0:Math.abs(o[k])>0.5)));
+  $('leg2').innerHTML=used.map(([,l,c])=>'<span><i style="background:'+c+'"></i>'+l+'</span>').join('')+(yrs.some(o=>o.depot<0)?'<span><i style="border:1px solid var(--ink)"></i>Überschuss ins Depot</span>':'');
+}
+
+const roC=new ResizeObserver(drawFlow);roC.observe(flow);
+const roF=new ResizeObserver(drawFan);roF.observe(fan);
+const roH=new ResizeObserver(drawHist);roH.observe(hist);
+
+// ---------- Strategien ----------
+const STRATS=[
+  {id:'base',name:'Gleichbleibend entnehmen',desc:'Jeden Monat derselbe Betrag, egal wie die Börse läuft. Einfach und planbar.',on:X=>!(X.flex||X.guard||X.bufPct||X.icap||X.glide),set:X=>({...X,flex:0,guard:0,bufPct:0,icap:0,glide:0}),reset:1},
+  {id:'flex',name:'In Krisen etwas weniger ausgeben',desc:'Solange die Aktien unter dem Stand bei deinem Ausstieg liegen, gibst du weniger aus. Dafür ist das normale Budget höher. Nach Finanzen-erklärt.',on:X=>!!X.flex,set:X=>({...X,flex:1}),unset:X=>({...X,flex:0}),vary:1,params:[['flexPct','In Krisen','%',50,100,5]]},
+  {id:'guard',name:'Leitplanken',desc:'Einmal im Jahr prüfen: Ist die Entnahme im Verhältnis zum Depot stark gestiegen, 10 % weniger ausgeben, bis zu einer Untergrenze. Erholt sich das Depot, wieder mehr.',on:X=>!!X.guard,set:X=>({...X,guard:1}),unset:X=>({...X,guard:0}),vary:1,params:[['gFloor','Höchstens kürzen auf','%',50,100,5]]},
+  {id:'buf',name:'Cash-Polster',desc:'Ein Teil des Depots kommt beim Ausstieg aufs Tagesgeld. Nach einem Einbruch von über 20 % lebst du davon, statt Aktien billig zu verkaufen; spätestens nach einigen Jahren wird es aufgebraucht. Nach Finanzen-erklärt.',on:X=>X.bufPct>0,set:X=>({...X,bufPct:X.bufPct||30}),unset:X=>({...X,bufPct:0}),params:[['bufPct','Polster','% des Depots',10,50,5],['bufExit','Aufbrauchen nach','Jahren',1,10,1]]},
+  {id:'icap',name:'Inflationsausgleich begrenzen',desc:'Bei sehr hoher Inflation steigt das Budget nur begrenzt, später wird aufgeholt. Schützt vor Inflationsschocks, kann aber zeitweise viel Kaufkraft kosten.',on:X=>!!X.icap,set:X=>({...X,icap:1}),unset:X=>({...X,icap:0}),vary:1,params:[['capPct','Höchstens pro Jahr','%',2,10,0.5]]},
+  {id:'mix',name:'Anleihen beimischen',desc:'Im Ruhestand nur einen Teil in Aktien, den Rest in Staatsanleihen. Weniger Schwankung, meist auch weniger Ertrag.',on:X=>X.eqRet<100&&!X.glide,set:X=>({...X,eqRet:X.eqRet<100?X.eqRet:80,glide:0}),unset:X=>({...X,eqRet:100}),params:[['eqRet','Aktienanteil','%',0,90,10]]},
+  {id:'cape',name:'Aktienanteil nach Bewertung',desc:'Sind Aktien teuer (hohes Shiller-KGV), weniger Aktien halten, sind sie günstig, mehr. Der Rest liegt in Anleihen.',on:X=>X.glide==1,set:X=>({...X,glide:1}),unset:X=>({...X,glide:0}),params:[['eqMin','Mindestens','% Aktien',0,100,10],['eqMax','Höchstens','% Aktien',0,100,10]]},
+  {id:'trend',name:'Aktienanteil nach Trend',desc:'Liegt der Markt unter seinem 10-Monats-Durchschnitt, den Aktienanteil senken. Vorsicht: Jeder Wechsel kostet im echten Depot Steuern, die hier fehlen; das Ergebnis ist geschönt.',on:X=>X.glide==2,set:X=>({...X,glide:2}),unset:X=>({...X,glide:0}),params:[['eqMin','Mindestens','% Aktien',0,100,10],['eqMax','Höchstens','% Aktien',0,100,10]]}
+];
+const STRESS=[[0,'USA wie seit 1871','So wie die Rechnung ohne Abzug: US-Aktien brachten seit 1900 real etwa 6,6 % im Jahr.'],[1.4,'Weltweit','1,4 Prozentpunkte weniger im Jahr, wie Weltaktien seit 1900 (real etwa 5,2 %).'],[2.3,'Ohne USA','2,3 Prozentpunkte weniger im Jahr, wie Aktien außerhalb der USA seit 1900 (real etwa 4,3 %).']];
+const SE=new Map();let stTok=0,stT;
+function stratEffect(it){
+  const k=pkey(P)+'|'+P.risk+'|'+it.id;if(SE.has(k))return SE.get(k);
+  const active=it.on(P),A=active?(it.reset?P:it.unset(P)):P,B=active?P:it.set(P);
+  const Wa=Wof(A),Wb=Wof(B);let mn=null;
+  if(it.vary&&isFinite(Wb)){const pr=E.paths(eff(B),Math.max(0,Wb));mn=q(pr.minB.slice().sort((a,b)=>a-b),P.risk)}
+  const r={d:Wb-Wa,W:Wb,mn,active};SE.set(k,r);return r;
+}
+function renderStrat(){
+  const base=view.W;
+  $('strat').innerHTML=STRATS.map(it=>{
+    const on=it.on(P),k=pkey(P)+'|'+P.risk+'|'+it.id,r=SE.get(k);
+    let eff='<div class="eff"><small>wird berechnet …</small></div>';
+    if(r){if(it.reset)eff=on?'<div class="eff">'+eur(base)+'<small>aktuell</small></div>':'<div class="eff '+(r.W-base>=0?'up':'down')+'">'+sgn(r.W-base)+'<small>ohne Regeln: '+eur(r.W)+'</small></div>';
+      else eff='<div class="eff '+(r.d>=0?'up':'down')+'">'+sgn(r.d)+'<small>'+(on?'bringt dir das':'pro Monat')+(r.mn!==null&&r.mn<r.W-1?'; in Krisen zeitweise '+eur(r.mn):'')+'</small></div>'}
+    const btn=it.reset?(on?'<span class="hint">Aktiv</span>':'<button type="button" data-st="'+it.id+'">Alle Regeln entfernen</button>'):(on?'<button type="button" class="ghost" data-st="'+it.id+'">Nicht mehr nutzen</button>':'<button type="button" data-st="'+it.id+'">Übernehmen</button>');
+    const prm=on&&it.params?'<div class="params">'+it.params.map(([key,l,u,mi,ma,sp])=>'<div><label for="sp_'+key+'_'+it.id+'">'+l+'</label><div class="money"><input id="sp_'+key+'_'+it.id+'" data-pk="'+key+'" type="number" inputmode="decimal" min="'+mi+'" max="'+ma+'" step="'+sp+'" value="'+P[key]+'"><span>'+u+'</span></div></div>').join('')+'</div>':'';
+    return '<div class="st'+(on?' on':'')+'"><div><h3>'+it.name+'</h3><p>'+it.desc+'</p></div>'+eff+'<div class="acts">'+btn+'</div>'+prm+'</div>'}).join('');
+  $('stress').innerHTML=STRESS.map(([v,l,d])=>{const on=P.haircut==v,X={...P,haircut:v},k=pkey(X)+'|'+P.risk+'|hc',r=SE.get(k);
+    return '<div class="st'+(on?' on':'')+'"><div><h3>'+l+'</h3><p>'+d+'</p></div><div class="eff">'+(r?eur(r):'<small>wird berechnet …</small>')+'<small>Monatsbudget</small></div><div class="acts">'+(on?'<span class="hint">Aktiv</span>':'<button type="button" class="ghost" data-hc="'+v+'">Damit rechnen</button>')+'</div></div>'}).join('');
+}
+function scheduleStrat(){
+  if(curTab!=='strategien')return;
+  const tok=++stTok;clearTimeout(stT);renderStrat();
+  const jobs=STRATS.map(it=>()=>stratEffect(it)).concat(STRESS.map(([v])=>()=>{const X={...P,haircut:v},k=pkey(X)+'|'+P.risk+'|hc';if(!SE.has(k))SE.set(k,Wof(X))}));
+  const step=()=>{if(tok!==stTok||!jobs.length)return;jobs.shift()();if(!$('strat').contains(document.activeElement))renderStrat();stT=setTimeout(step,15)};
+  stT=setTimeout(step,30);
+}
+$('strat').addEventListener('click',e=>{const b=e.target.closest('button[data-st]');if(!b)return;const it=STRATS.find(x=>x.id===b.dataset.st);P=it.reset||!it.on(P)?it.set(P):it.unset(P);update();scheduleStrat()});
+$('strat').addEventListener('change',e=>{const i=e.target.closest('input[data-pk]');if(!i)return;const v=+i.value;if(!isFinite(v))return;P={...P,[i.dataset.pk]:v};update();scheduleStrat()});
+$('stress').addEventListener('click',e=>{const b=e.target.closest('button[data-hc]');if(!b)return;P={...P,haircut:+b.dataset.hc};update();scheduleStrat()});
+
+// ---------- Szenarien (oben auf der Ergebnisseite) ----------
+const sig=X=>pkey(X)+'|'+X.retire+'|'+X.goal;
+let curScen=-1;
+function renderScen(){
+  const cs=sig(P);let match=VARS.findIndex(v=>sig({...SAMPLE,...v.p})===cs);
+  if(match>=0)curScen=match;
+  $('scenList').innerHTML=VARS.length?VARS.map((v,i)=>'<button type="button" data-sl="'+i+'" aria-pressed="'+(i===match)+'">'+esc(v.name)+(v.ex?'<small>Beispiel</small>':'')+(i===curScen&&i!==match?'<small>geändert</small>':'')+'</button>').join(''):'<span class="muted small">Noch keine Szenarien. Gib unten einen Namen ein und speichere deine aktuellen Angaben.</span>';
+  const changed=curScen>=0&&curScen<VARS.length&&match!==curScen;
+  $('sUpd').hidden=!changed;if(changed)$('sUpd').textContent='Änderungen in „'+VARS[curScen].name+'“ speichern';
+  $('sSave').disabled=VARS.length>=8&&!VARS.some(v=>v.name===$('sName').value.trim());
+}
+$('scenList').addEventListener('click',e=>{const b=e.target.closest('button[data-sl]');if(!b)return;const i=+b.dataset.sl,v=VARS[i];curScen=i;P={...SAMPLE,...v.p,events:((v.p&&v.p.events)||SAMPLE.events).map(x=>({...x})),risk:P.risk};own=true;update();$('sMsg').textContent='„'+v.name+'“ geladen.'});
+$('sSave').addEventListener('click',()=>{const n=$('sName').value.trim()||('Szenario '+(VARS.length+1));const {risk,...p}=P;const i=VARS.findIndex(v=>v.name===n);
+  if(i>=0){VARS[i]={name:n,p};curScen=i;$('sMsg').textContent='„'+n+'“ aktualisiert.'}else{if(VARS.length>=8){$('sMsg').textContent='Höchstens 8 Szenarien. Lösche eines unter „Vergleichen“.';return}VARS.push({name:n,p});curScen=VARS.length-1;$('sMsg').textContent='„'+n+'“ gespeichert.'}
+  $('sName').value='';saveVars();renderScen();scheduleVars()});
+$('sUpd').addEventListener('click',()=>{if(curScen<0||curScen>=VARS.length)return;const {risk,...p}=P;VARS[curScen]={name:VARS[curScen].name,p};saveVars();$('sMsg').textContent='„'+VARS[curScen].name+'“ aktualisiert.';renderScen();scheduleVars()});
+$('sName').addEventListener('input',renderScen);
+$('sName').addEventListener('keydown',e=>{if(e.key==='Enter')$('sSave').click()});
+
+// ---------- Vergleichen ----------
+const VKEY='rentenplaner-varianten-v1';
+let VARS=null;try{VARS=JSON.parse(localStorage.getItem(VKEY)||'null')}catch(e){}
+if(!Array.isArray(VARS))VARS=own?[]:[{name:'Gesetzliche Rente schon mit 63',p:{...SAMPLE,pensionAge:63},ex:1},{name:'Zwei Jahre länger arbeiten',p:{...SAMPLE,retire:62},ex:1},{name:'Mit Leitplanken',p:{...SAMPLE,guard:1},ex:1}];
+const saveVars=()=>{try{localStorage.setItem(VKEY,JSON.stringify(VARS))}catch(e){}save()};
+const KVN=['gesetzlich pflicht','gesetzlich freiwillig','privat'];
+const DL=[['retire','Ausstieg mit',v=>v],['pensionAge','Rente ab',v=>Math.max(63,v)],['goal','Wunsch',eur],['save','Sparrate',eur],['depot','Depot',eur],['two','Planung',v=>v?'zu zweit':'allein'],['eqRet','Aktien im Ruhestand',v=>v+' %'],['haircut','Märkte',v=>v==2.3?'ohne USA':v==1.4?'weltweit':'USA'],['flex','Flexibel in Krisen',v=>v?'ja':'nein'],['guard','Leitplanken',v=>v?'ja':'nein'],['bufPct','Cash-Polster',v=>v?v+' %':'nein'],['icap','Inflation begrenzt',v=>v?'ja':'nein'],['glide','Aktien nach Signal',v=>['nein','Bewertung','Trend'][v]],['saleAge','Wohnung verkaufen mit',v=>v||'nie'],['saleUse','Verkaufserlös',v=>v?'Sondertilgung':'Depot'],['bonusTil','Bonus in Sondertilgung',v=>v+' %'],['bonusMax','Bonus bis',eur],['hkRest','Hauskredit',eur],['kv','Versicherung',v=>KVN[v]],['bav','Betriebsrente',eur],['rent','Miete',eur],['spAge','Weniger Ausgaben ab',v=>v||'nie'],['careAge','Pflege ab',v=>v||'nie'],['events','Ereignisse',v=>(v||[]).length],['end','Planung bis',v=>v],['pensReg','Rente mit Regelalter',eur],['kist','Kirchensteuer',v=>v?v+' %':'nein'],['tax','Steuern/KV',v=>v?'an':'aus']];
+function renderVars(){
+  const rows=[{name:'Aktuelle Angaben',p:P,cur:1}].concat(VARS);
+  const res=rows.map(v=>{const X={...SAMPLE,...v.p};const W=Wof(X);return {v,X,W,ear:earliestFor(X)}});
+  const mx=Math.max(1,...res.map(o=>isFinite(o.W)?o.W:0),...res.map(o=>o.X.goal))*1.05;
+  $('vrows').innerHTML='<div class="vrow head"><div>Szenario</div><div>Monatsbudget</div><div>Wunsch ab</div><div></div></div>'+res.map((o,i)=>{
+    const diff=o.v.cur?[]:DL.filter(([k])=>JSON.stringify(o.X[k])!==JSON.stringify(P[k])).map(([k,l,f])=>l+' '+f(o.X[k]));
+    const w=isFinite(o.W)?Math.max(0,o.W)/mx*100:0;
+    return '<div class="vrow'+(o.v.cur?' cur':'')+'"><div><div class="vname">'+esc(o.v.name)+(o.v.ex?' <span class="muted" style="font-weight:400;font-size:13px">Beispiel</span>':'')+'</div>'+(o.v.cur?'<div class="muted" style="font-size:13px">Ausstieg mit '+o.X.retire+', Wunsch '+eur(o.X.goal)+'</div>':'<div class="vdiff">'+(diff.length?diff.slice(0,6).map(d=>'<span>'+esc(d)+'</span>').join(''):'<span>gleich wie aktuell</span>')+'</div>')+'</div>'
+      +'<div class="vbar" data-l="Monatsbudget"><div class="tr"><i style="width:'+w.toFixed(1)+'%"></i><b style="left:'+(o.X.goal/mx*100).toFixed(1)+'%"></b></div><span class="val">'+eur(o.W)+'</span></div>'
+      +'<div data-l="Wunsch erreichbar ab">'+(o.ear===null?'nicht bis '+(o.X.end-5):'mit '+o.ear)+'</div>'
+      +'<div class="vact">'+(o.v.cur?'':'<button type="button" class="ghost" data-load="'+(i-1)+'">Übernehmen</button><button type="button" class="ghost" data-del="'+(i-1)+'" aria-label="Variante löschen">Löschen</button>')+'</div></div>'}).join('');
+  $('vSampleNote').textContent=VARS.some(v=>v.ex)?'Die Beispiele kannst du löschen.':'';
+  $('vSave').disabled=VARS.length>=8;
+}
+$('vrows').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.load!==undefined){const v=VARS[+b.dataset.load];curScen=+b.dataset.load;P={...SAMPLE,...v.p,risk:P.risk};own=true;update();location.hash='#ergebnis'}
+  if(b.dataset.del!==undefined){const d=+b.dataset.del;VARS.splice(d,1);if(curScen===d)curScen=-1;else if(curScen>d)curScen--;saveVars();scheduleVars();renderScen()}});
+$('vSave').addEventListener('click',()=>{const n=$('vName').value.trim()||('Szenario '+(VARS.length+1));const {risk,...p}=P;VARS.push({name:n,p});curScen=VARS.length-1;saveVars();$('vName').value='';scheduleVars();renderScen()});
+
+const CKEY='rentenplaner-check-v1';let CHK=null;try{CHK=JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){}
+function fillCheck(){
+  if(CHK){$('cAge').value=CHK.age;$('cDep').value=CHK.dep;$('cBas').value=CHK.bas;$('cHint').textContent='Zuletzt geprüft: '+CHK.date;return}
+  const y=P.retire-P.age;let med=P.depot;if(view.pr){const c=view.pr.res.map(r=>r[y]||0).sort((a,b)=>a-b);med=c[c.length>>1]}
+  $('cAge').value=P.retire;$('cDep').value=Math.round(med/1000)*1000;$('cBas').value=Math.round((P.basis+(med-P.depot)*0.4)/1000)*1000;
+  $('cHint').textContent='Vorbelegt mit dem mittleren Verlauf bei Ausstieg mit '+P.retire+'.';
+}
+function runCheck(){
+  const a=+$('cAge').value,v=+$('cDep').value,b=+$('cBas').value;if(!(a>=18&&v>=0)){$('cTxt').textContent='Bitte Alter und Depotstand eintragen.';return}
+  if(a>=P.end-1){$('cTxt').textContent='Das Alter liegt zu nah am Planungsende.';return}
+  const base=eff(P,P.retire),sh=a-P.age;
+  const X={...base,age:a,retire:a,depot:v,basis:Math.min(b,v),save:0,bonusMin:0,bonusMax:0,hkRest:0,age2:P.two?P.age2+sh:P.age2,lump:0};
+  const w=Array.from(E.maxWithdrawals(X)).sort((x,z)=>x-z),Wn=q(w,P.risk),plan=q(sorted(P.retire).s,P.risk);
+  $('cNum').textContent=eur(Wn);
+  $('cTxt').textContent='im Monat, mit '+a+' und '+eur(v)+' im Depot. Geplant waren '+eur(plan)+(isFinite(Wn)&&isFinite(plan)?' ('+(Wn>=plan?'+':'')+Math.round((Wn/plan-1)*100)+' %)':'')+'.'+(P.guard?' Liegt der neue Wert deutlich unter dem Plan, sehen die Leitplanken eine Kürzung um 10 % vor.':'');
+  const d=new Date();CHK={age:a,dep:v,bas:b,date:d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()};try{localStorage.setItem(CKEY,JSON.stringify(CHK))}catch(e){}save();
+  $('cHint').textContent='Zuletzt geprüft: '+CHK.date;
+}
+$('cRun').addEventListener('click',()=>{$('cNum').textContent='…';setTimeout(runCheck,20)});
+
+// ---------- Meine Angaben: Themenkarten ----------
+const N=(k,l,u,mi,ma,st)=>[k,l,u,mi,ma,st];
+const SEL=(k,l,opts)=>[k,l,opts];
+const YN=[[1,'Ja'],[0,'Nein']];
+const STEP={
+  person:{q:'Wer plant?',h:'Dein Alter und bis wann das Geld reichen soll; lieber großzügig planen.',f:[N('age','Dein Alter','Jahre',18,80,1),N('end','Planen bis zum Alter','Jahre',70,105,1),SEL('two','Planung',[[0,'Allein'],[1,'Zu zweit mit Partner/in']])]},
+  partner:{q:'Und deine Partnerin oder dein Partner?',h:'Nach dem ersten Todesfall braucht der Hinterbliebene meist weniger als das gemeinsame Budget.',when:d=>d.two==1,f:[N('age2','Alter','Jahre',18,90,1),N('end2','Planen bis zum Alter','Jahre',70,110,1),N('survPct','Budget danach','%',40,100,5)]},
+  depot:{q:'Was hast du schon, was kommt dazu?',h:'Aktueller Depotwert, wie viel davon eingezahlt wurde (für die Steuer) und was du bis zum Ausstieg monatlich sparst.',f:[N('depot','Depot heute','€',0,1e8,1000),N('basis','Davon eingezahlt','€',0,1e8,1000),N('save','Sparrate pro Monat','€',0,1e6,50)]},
+  rente:{q:'Welche Rente erwartest du?',h:'Beide Beträge stehen in deiner Renteninformation. Hörst du früher auf, rechnet der Planer entsprechend weniger.',f:[N('pensNow','Bisher erreichte Rente','€',0,1e5,10),N('pensReg','Rente, wenn du bis zur Regelaltersgrenze arbeitest','€',0,1e5,10)]},
+  rente2:{q:'Wann startet die gesetzliche Rente?',h:'Ab 63 möglich, dann 0,3 % weniger je Monat vor der Regelaltersgrenze. Mit 45 Versicherungsjahren zwei Jahre früher ohne Abzug.',f:[N('pensionAge','Rentenbeginn mit','Jahre',63,75,1),N('regAge','Regelaltersgrenze','Jahre',65,70,1),SEL('y45','45 Versicherungsjahre',[[0,'Nein'],[1,'Ja']])]},
+  renteP:{q:'Welche Rente bekommt deine Partnerin oder dein Partner?',h:'Aus ihrer oder seiner Renteninformation. Der Planer nimmt an, dass ihr gleichzeitig aufhört.',when:d=>d.two==1,f:[N('pensNow2','Bisher erreichte Rente','€',0,1e5,10),N('pensReg2','Rente mit Regelaltersgrenze','€',0,1e5,10),N('pensionAge2','Rentenbeginn mit','Jahre',63,75,1)]},
+  ziel:{q:'Was soll es im Ruhestand sein?',h:'Dein monatliches Budget nach Steuern, mit allen Renten und Mieten, und wann du gern aufhören würdest.',f:[N('goal','Wunschbudget pro Monat','€',0,1e6,100),N('retire','Aufhören mit','Jahre',18,100,1)]},
+  bav:{q:'Betriebsrente',h:'Betrag laut Zusage in heutiger Kaufkraft. Viele steigen nur um 1 % im Jahr, also langsamer als die Preise.',f:[N('bav','Betriebsrente pro Monat','€',0,1e5,50),N('bavAge','Ab dem Alter','Jahre',55,75,1),N('bavAdj','Steigt pro Jahr um','%',0,5,0.5)]},
+  bavS:{q:'Was bekommt der Hinterbliebene?',h:'Anteil der Betriebsrente laut Zusage, oft 60 %.',when:d=>d.two==1&&d.bav>0,f:[N('bavSurv','Hinterbliebenenleistung','%',0,100,5)]},
+  wohnung:{q:'Vermietete Wohnung',h:'Mietüberschuss nach Hausgeld und Rücklagen, vor der Kreditrate. Steuerpflichtig ist der Gewinn nach Zinsen und Abschreibung (Steuerbescheid, Anlage V).',f:[N('rent','Mietüberschuss pro Monat','€',0,1e5,50),N('rentTaxable','Davon steuerpflichtig','€',-1e5,1e5,50),N('loan','Kreditrate pro Monat','€',0,1e5,50),N('loanEnd','Kredit abbezahlt mit','Jahre',0,105,1)]},
+  verkauf:{q:'Wohnung verkaufen?',h:'Erlös nach Restschuld und Kosten in heutigen Preisen; 0 beim Alter, wenn du sie behältst. Mit Hauskredit kann der Erlös zuerst in die Sondertilgung gehen.',f:[N('saleAge','Verkaufen mit','Jahre',0,105,1),N('salePrice','Erlös','€',0,1e8,1000),SEL('saleUse','Erlös geht',[[0,'ins Depot'],[1,'zuerst in den Hauskredit']])]},
+  haus:{q:'Kredit fürs eigene Haus',h:'Laut Kreditvertrag. Deine Sparrate ist das, was nach der Rate übrig bleibt.',f:[N('hkRest','Restschuld','€',0,1e7,1000),N('hkZins','Zins','% p. a.',0,10,0.1),N('hkRate','Rate pro Monat','€',0,1e5,50),SEL('hkFrei','Wenn abbezahlt, wird die Rate',[[1,'gespart'],[0,'ausgegeben']])]},
+  bonus:{q:'Bonus vom Arbeitgeber',h:'Netto pro Jahr bis zum Ausstieg. Nach einem schlechten Börsenjahr gibt es eher das Minimum, nach einem guten eher das Maximum.',f:[N('bonusMin','Mindestens','€',0,1e6,1000),N('bonusMax','Höchstens','€',0,1e6,1000),N('bonusKons','Davon für Konsum','%',0,100,5)]},
+  bonusT:{q:'Wohin mit dem gesparten Bonus?',h:'Ein Teil als Sondertilgung macht dich früher schuldenfrei, der Rest geht ins Depot.',when:d=>d.hkRest>0&&d.bonusMax>0,f:[N('bonusTil','Als Sondertilgung','%',0,100,25)]},
+  kv:{q:'Krankenversicherung im Ruhestand',h:'Pflichtversichert als Rentner ist, wer in der zweiten Hälfte des Berufslebens fast immer gesetzlich versichert war. Bis zur gesetzlichen Rente gilt der Mindestbeitrag für freiwillig Versicherte.',f:[SEL('kv','Du bist',[[0,'gesetzlich, pflichtversichert als Rentner'],[1,'gesetzlich, freiwillig versichert'],[2,'privat versichert']]),SEL('kids','Kinder',[[1,'Ja'],[0,'Nein']])]},
+  kvP:{q:'Was kostet die private Versicherung?',h:'Beitrag inklusive Pflege, wie er im Ruhestand ungefähr wäre. Private Beiträge steigen meist schneller als die Preise.',when:d=>d.kv==2,f:[N('pkv','Beitrag pro Monat','€',0,1e4,10),N('pkvG','Steigt über der Inflation um','% p. a.',0,5,0.5)]},
+  kvG:{q:'Zusatzbeitrag deiner Kasse',h:'Durchschnitt 2026: 2,9 %.',when:d=>d.kv!=2,f:[N('zus','Zusatzbeitrag','%',0,6,0.1)]},
+  kv2:{q:'Wie ist deine Partnerin oder dein Partner versichert?',h:'Gesetzlich: bis zur eigenen Rente beitragsfrei familienversichert, wenn du gesetzlich versichert bist, danach pflichtversichert.',when:d=>d.two==1,f:[SEL('kv2','Versicherung',[[0,'gesetzlich'],[2,'privat']]),N('pkv2','Beitrag, falls privat','€',0,1e4,10)]},
+  steuer:{q:'Steuern',h:'Kirchensteuer gilt auf Einkommen und Kursgewinne. Die übrigen Punkte sind sinnvoll voreingestellt.',f:[SEL('kist','Kirchensteuer',[[0,'keine'],[8,'8 % (Bayern, Baden-Württemberg)'],[9,'9 % (übrige Länder)']]),SEL('joint','Veranlagung',[[0,'einzeln'],[1,'gemeinsam mit Ehepartner']]),SEL('tax','Steuern und Krankenversicherung',[[1,'einrechnen'],[0,'weglassen (brutto rechnen)']])]},
+  steuer2:{q:'Steuerdetails',h:'Vorabpauschale: Thesaurierende ETFs zahlen jedes Jahr etwas Steuer vorab. Sparerpauschbetrag nutzen: jedes Jahr Gewinne bis 1.000 € (zu zweit 2.000 €) steuerfrei mitnehmen und wieder anlegen. Günstigerprüfung: Bei niedrigem Einkommen im Ruhestand gilt für Kursgewinne dein persönlicher Steuersatz.',f:[SEL('vp','Vorabpauschale rechnen',YN),SEL('harvest','Sparerpauschbetrag jedes Jahr nutzen',YN),SEL('guenst','Günstigerprüfung beantragen',YN)]},
+  alter:{q:'Ausgaben im Alter',h:'Viele geben später weniger aus. Pflegekosten kommen als feste Monatskosten dazu. 0 beim Alter, wenn nicht gewünscht.',f:[N('spAge','Weniger ausgeben ab','Jahre',0,105,1),N('spPct','Dann noch','% des Budgets',40,100,5),N('careAge','Pflegekosten ab','Jahre',0,110,1),N('careCost','Pflegekosten pro Monat','€',0,2e4,100)]},
+  anlage:{q:'Geldanlage und Kosten',h:'Aktienanteil bis zum Ausstieg und im Ruhestand; der Rest liegt in Anleihen oder Tagesgeld. Weitere Varianten findest du unter Strategien.',f:[N('eqAcc','Aktienanteil bis Ausstieg','%',0,100,10),N('eqRet','Aktienanteil im Ruhestand','%',0,100,10),SEL('alt','Rest in',[[0,'Staatsanleihen'],[1,'Tagesgeld']]),N('ter','Laufende Kosten','% p. a.',0,3,0.05)]},
+  tg:{q:'Was bringt das Tagesgeld?',h:'Zins über der Inflation, langfristig etwa 0 %.',when:d=>d.alt==1,f:[N('cashReal','Zins über der Inflation','% p. a.',-3,3,0.25)]}
+};
+const TOPICS=[
+  {id:'person',t:'Du und deine Planung',steps:['person','partner'],sum:X=>'Du: '+X.age+' Jahre, Planung bis '+X.end+(X.two?'. Partner/in: '+X.age2+', bis '+X.end2+', danach '+X.survPct+' % Budget':'')},
+  {id:'ziel',t:'Wunschbudget und Ausstieg',steps:['ziel'],sum:X=>eur(X.goal)+' im Monat, aufhören mit '+X.retire},
+  {id:'depot',t:'Depot und Sparen',steps:['depot'],sum:X=>eur(X.depot)+' im Depot, '+eur(X.save)+' Sparrate im Monat'},
+  {id:'rente',t:'Gesetzliche Rente',steps:['rente','rente2','renteP'],sum:X=>{const p=pens(X,X.retire);return eur(p.amount)+' ab '+p.start+(p.early?' (mit Abschlag)':'')+(X.two?'; Partner/in '+eur(pens2(X,X.retire).amount):'')}},
+  {id:'bav',t:'Betriebsrente',steps:['bav','bavS'],on:X=>X.bav>0,off:{bav:0},sum:X=>eur(X.bav)+' ab '+X.bavAge+', steigt '+pct(X.bavAdj)+' im Jahr'},
+  {id:'wohnung',t:'Vermietete Wohnung',steps:['wohnung','verkauf'],on:X=>X.rent>0||X.loan>0||X.salePrice>0,off:{rent:0,rentTaxable:0,loan:0,saleAge:0,salePrice:0},sum:X=>eur(X.rent)+' Mietüberschuss'+(X.loan?', Kredit '+eur(X.loan):'')+(X.saleAge>X.age?', Verkauf mit '+X.saleAge:'')},
+  {id:'haus',t:'Kredit fürs eigene Haus',steps:['haus'],on:X=>X.hkRest>0,off:{hkRest:0,bonusTil:0},sum:X=>eur(X.hkRest)+' Restschuld, '+pct(X.hkZins)+', Rate '+eur(X.hkRate)},
+  {id:'bonus',t:'Bonus vom Arbeitgeber',steps:['bonus','bonusT'],on:X=>X.bonusMax>0,off:{bonusMin:0,bonusMax:0,bonusTil:0},sum:X=>eur(X.bonusMin)+' bis '+eur(X.bonusMax)+' netto im Jahr, '+X.bonusKons+' % für Konsum'+(X.bonusTil?', '+X.bonusTil+' % des Rests in die Tilgung':'')},
+  {id:'kv',t:'Krankenversicherung',steps:['kv','kvP','kvG','kv2'],sum:X=>(X.kv==2?'Privat, '+eur(X.pkv)+' im Monat':X.kv==1?'Gesetzlich, freiwillig':'Gesetzlich, pflichtversichert')+(X.two?'; Partner/in '+(X.kv2==2?'privat':'gesetzlich'):'')},
+  {id:'steuer',t:'Steuern',steps:['steuer','steuer2'],sum:X=>!X.tax?'Nicht eingerechnet':(X.kist?'Mit Kirchensteuer '+X.kist+' %':'Ohne Kirchensteuer')+(X.two||X.joint?', gemeinsam veranlagt':'')},
+  {id:'alter',t:'Ausgaben im Alter',steps:['alter'],on:X=>X.spAge>0||X.careAge>0,off:{spAge:0,careAge:0},sum:X=>[X.spAge>0?'ab '+X.spAge+' noch '+X.spPct+' %':'',X.careAge>0?'Pflege ab '+X.careAge+': '+eur(X.careCost):''].filter(Boolean).join(', ')},
+  {id:'anlage',t:'Geldanlage und Kosten',steps:['anlage','tg'],sum:X=>X.eqAcc+' % Aktien bis zum Ausstieg, '+(X.glide?'im Ruhestand nach Signal':X.eqRet+' % im Ruhestand')+', Kosten '+pct(X.ter)}
+];
+function renderCards(){
+  $('cards').innerHTML=TOPICS.map(t=>{const on=!t.on||t.on(P);return '<div class="card'+(on?'':' off')+'"><h3>'+t.t+'</h3><div class="sum">'+(on?esc(t.sum(P)):'Nicht angegeben')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="ghost" data-topic="'+t.id+'">'+(on?'Ändern':'Hinzufügen')+'</button>'+(on&&t.on?'<button type="button" class="ghost" data-off="'+t.id+'">Entfernen</button>':'')+'</div></div>'}).join('');
+}
+$('cards').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.topic){const t=TOPICS.find(x=>x.id===b.dataset.topic);openSteps(t.steps.map(s=>STEP[s]),t.t)}
+  if(b.dataset.off){const t=TOPICS.find(x=>x.id===b.dataset.off);P={...P,...t.off};own=true;update();renderCards()}});
+
+// ---------- Assistent (kurz) ----------
+const CHOICES=[['bav','Betriebsrente'],['wohnung','Vermietete Wohnung'],['haus','Kredit fürs eigene Haus'],['bonus','Bonus vom Arbeitgeber'],['pkv','Privat krankenversichert'],['kist','Kirchensteuer']];
+const has=(d,k)=>(d.which||[]).includes(k);
+const WIZ=[STEP.person,STEP.partner,STEP.depot,STEP.rente,STEP.renteP,STEP.ziel,
+  {q:'Was trifft auf dich zu?',h:'Nur für angehakte Punkte kommen Nachfragen. Alles lässt sich später unter „Meine Angaben“ ändern.',f:[['which','','checks',CHOICES]]},
+  {...STEP.bav,when:d=>has(d,'bav')},{...STEP.wohnung,when:d=>has(d,'wohnung')},{...STEP.haus,when:d=>has(d,'haus')},{...STEP.bonus,when:d=>has(d,'bonus')},{...STEP.bonusT,when:d=>has(d,'bonus')&&has(d,'haus')},
+  {...STEP.kvP,when:d=>has(d,'pkv')},{q:'Kirchensteuer',h:'Der Satz hängt vom Bundesland ab.',when:d=>has(d,'kist'),f:[SEL('kist','Kirchensteuer',[[9,'9 % (übrige Länder)'],[8,'8 % (Bayern, Baden-Württemberg)']])]}];
+function startWizard(){
+  const first=!own;
+  openSteps(WIZ,'',d=>{
+    const w=d.which||[];
+    if(!w.includes('bav'))d.bav=0;
+    if(!w.includes('wohnung')){d.rent=0;d.rentTaxable=0;d.loan=0;d.saleAge=0;d.salePrice=0}
+    if(!w.includes('haus')){d.hkRest=0;d.bonusTil=0}
+    if(!w.includes('bonus')){d.bonusMin=0;d.bonusMax=0;d.bonusTil=0}
+    d.kv=w.includes('pkv')?2:(d.kv==2?0:d.kv);
+    if(!w.includes('kist'))d.kist=0;else if(!d.kist)d.kist=9;
+    if(first){d.events=[];VARS=VARS.filter(v=>!v.ex);curScen=-1;saveVars()}
+    delete d.which;return d});
+}
+$('startWiz').addEventListener('click',startWizard);$('restartWiz').addEventListener('click',startWizard);
+
+let STEPS=[],step=0,D={},onDone=null;
+const wiz=$('wiz'),form=$('wzForm');
+const nextStep=(i,dir)=>{do{i+=dir}while(i>=0&&i<STEPS.length&&STEPS[i].when&&!STEPS[i].when(D));return i};
+function fieldHTML([k,l,u,mi,ma,st]){
+  if(u==='checks')return '<div class="checks">'+mi.map(([v,t])=>'<label><input type="checkbox" name="'+k+'" value="'+v+'"'+((D[k]||[]).includes(v)?' checked':'')+'>'+t+'</label>').join('')+'</div>';
+  if(Array.isArray(u))return '<div class="fld"><label for="wz_'+k+'">'+l+'</label><div class="money"><select id="wz_'+k+'" name="'+k+'">'+u.map(o=>'<option value="'+o[0]+'"'+(D[k]==o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div></div>';
+  return '<div class="fld"><label for="wz_'+k+'">'+l+'</label><div class="money"><input id="wz_'+k+'" name="'+k+'" type="number" inputmode="decimal" min="'+mi+'" max="'+ma+'" step="'+st+'" value="'+(D[k]??'')+'" required><span>'+u+'</span></div></div>';
+}
+function renderStep(){
+  const s=STEPS[step],vis=STEPS.map((x,i)=>i).filter(i=>!STEPS[i].when||STEPS[i].when(D)),pos=vis.indexOf(step);
+  form.innerHTML=(vis.length>1?'<div class="dots">'+vis.map((x,i)=>'<i class="'+(i<=pos?'on':'')+'"></i>').join('')+'</div>':'')+'<h3 id="wzQ">'+s.q+'</h3><p class="help">'+s.h+'</p>'+s.f.map(fieldHTML).join('')+'<div class="wznav"><button type="button" class="ghost" id="wzBack">'+(nextStep(step,-1)>=0?'Zurück':'Abbrechen')+'</button><button type="submit">'+(nextStep(step,1)<STEPS.length?'Weiter':'Fertig')+'</button></div>';
+  const fi=form.querySelector('input,select');if(fi){fi.focus();if(fi.select)fi.select()}
+  $('wzBack').onclick=()=>{read();const b=nextStep(step,-1);if(b>=0){step=b;renderStep()}else wiz.close()};
+}
+function read(){const ck={};for(const i of form.querySelectorAll('input,select')){if(i.type==='checkbox'){(ck[i.name]=ck[i.name]||[]);if(i.checked)ck[i.name].push(i.value)}else if(i.value!=='')D[i.name]=+i.value}Object.assign(D,ck)}
+function openSteps(steps,title,done){
+  STEPS=steps;onDone=done||null;D={...P,events:(P.events||[]).map(e=>({...e})),which:[P.bav>0?'bav':'',P.rent>0||P.loan>0?'wohnung':'',P.hkRest>0?'haus':'',P.bonusMax>0?'bonus':'',P.kv==2?'pkv':'',P.kist?'kist':''].filter(Boolean)};
+  step=0;if(STEPS[0].when&&!STEPS[0].when(D))step=nextStep(0,1);renderStep();try{wiz.showModal()}catch(e){wiz.setAttribute('open','')}
+}
+form.addEventListener('submit',e=>{e.preventDefault();read();
+  if(step===0&&D.end<=D.age+5)D.end=D.age+6;
+  const n=nextStep(step,1);if(n<STEPS.length){step=n;renderStep();return}
+  let d={...D};if(onDone)d=onDone(d);else delete d.which;
+  if(d.retire<d.age)d.retire=d.age;if(d.retire>d.end-5)d.retire=d.end-5;
+  P={...P,...d};own=true;wiz.close();update();if(curTab==='angaben')renderCards()});
+
+// ---------- Ereignisse ----------
+const EVF=[['n','Was','text'],['m','Art','sel'],['a','Betrag €','num'],['from','ab Alter','num'],['to','bis Alter','num'],['every','alle … Jahre','num']];
+function renderEvents(){
+  $('evList').innerHTML=(P.events||[]).map((e,i)=>'<div class="ev" data-i="'+i+'">'+EVF.map(([k,l,ty])=>'<div><label for="ev'+i+k+'">'+l+'</label>'+(ty==='sel'?'<select id="ev'+i+k+'" data-k="m"><option value="0"'+(e.m?'':' selected')+'>einmalig</option><option value="1"'+(e.m?' selected':'')+'>monatlich</option></select>':'<input id="ev'+i+k+'" data-k="'+k+'" type="'+(ty==='text'?'text':'number')+'"'+(ty==='num'?' inputmode="numeric"':' maxlength="40"')+' value="'+esc(e[k]??'')+'"'+(k==='every'&&e.m?' disabled':'')+'>')+'</div>').join('')+'<div><button type="button" class="ghost" data-del="'+i+'" aria-label="Eintrag entfernen">Entfernen</button></div></div>').join('')||'<div class="muted small">Noch keine Einträge.</div>';
+  $('evSample').textContent=own?'':'Das Auto ist ein Beispiel.';
+}
+let et;$('evList').addEventListener('input',e=>{const r=e.target.closest('.ev');if(!r)return;const i=+r.dataset.i,k=e.target.dataset.k;const v=k==='n'?e.target.value:+e.target.value;const evs=P.events.slice();evs[i]={...evs[i],[k]:v};P.events=evs;if(k==='m')renderEvents();own=true;clearTimeout(et);et=setTimeout(update,500)});
+$('evList').addEventListener('click',e=>{const b=e.target.closest('button[data-del]');if(!b)return;P.events=P.events.filter((_,j)=>j!==+b.dataset.del);own=true;renderEvents();update()});
+$('evAdd').addEventListener('click',()=>{P.events=[...(P.events||[]),{n:'',m:0,a:-10000,from:Math.max(P.age,P.retire),to:0,every:0}];renderEvents();const ins=$('evList').querySelectorAll('input[data-k="n"]');if(ins.length)ins[ins.length-1].focus()});
+
+if(!INCLAUDE_EARLY){$('syncState').textContent='Gespeichert in diesem Browser auf diesem Gerät.';$('shareNote').textContent='Auf ein anderes Gerät kommst du mit „Exportieren“ hier und „Importieren“ dort, etwa über eine Datei in iCloud Drive.'}
+$('notes').innerHTML=NOTES.map(x=>'<li>'+esc(x)+'</li>').join('');
+
+// Geräteübergreifend speichern (Artefakt-Datenbank), Sicherung, Bericht, Depot-Import
+let cloudRef=null,cloudReady=false,lastCloud='',cloudBusy=Promise.resolve(),ct;
+function cloudSave(){if(!cloudRef||!cloudReady||!own)return;clearTimeout(ct);ct=setTimeout(()=>{const body={p:P,vars:VARS,chk:CHK,ts:LTS};const js=JSON.stringify(body);if(js===lastCloud)return;lastCloud=js;cloudBusy=cloudBusy.then(()=>cloudRef.set(JSON.parse(js))).then(()=>{$('syncState').textContent='Gespeichert in deinem Konto, auf allen deinen Geräten.'}).catch(()=>{$('syncState').textContent='Speichern im Konto gerade nicht möglich; gespeichert in diesem Browser.'})},1500)}
+(async()=>{try{const db=await claude.use('db');if(!db)return;cloudRef=db.doc('plaene/haushalt');
+  cloudRef.onSnapshot(snap=>{const fc=snap.metadata&&snap.metadata.fromCache;
+    if(snap.exists){const d=snap.data();lastCloud=JSON.stringify({p:d.p,vars:d.vars,chk:d.chk,ts:d.ts});
+      if((d.ts||0)>LTS&&d.p){P={...SAMPLE,...d.p,events:(d.p.events||[]).map(e=>({...e}))};VARS=Array.isArray(d.vars)?d.vars:VARS;curScen=-1;CHK=d.chk||null;LTS=d.ts;own=true;lastPay=JSON.stringify({p:P,v:VARS,c:CHK});try{localStorage.setItem(KEY,JSON.stringify({p:P,own,ts:LTS}));localStorage.setItem(VKEY,JSON.stringify(VARS));if(CHK)localStorage.setItem(CKEY,JSON.stringify(CHK))}catch(e){}if(CHK)fillCheck();update()}
+      cloudReady=true;$('syncState').textContent='Gespeichert in deinem Konto, auf allen deinen Geräten.';if(LTS>(d.ts||0))cloudSave()}
+    else if(!fc){cloudReady=true;$('syncState').textContent=own?'Wird in deinem Konto gespeichert …':'Sobald du eigene Zahlen eingibst, werden sie in deinem Konto gespeichert.';cloudSave()}
+  },()=>{$('syncState').textContent='Gespeichert in diesem Browser.'})}catch(e){}})();
+const INCLAUDE=INCLAUDE_EARLY;
+let dlns=null;(async()=>{if(!INCLAUDE)return;try{dlns=await claude.use('downloads')}catch(e){}if(!dlns){$('dlReport').hidden=true;$('dlJson').hidden=true;$('sExp').hidden=true}})();
+async function offer(name,data,mid){const m=$(mid||'ioMsg');if(!dlns&&!INCLAUDE){try{const u=URL.createObjectURL(new Blob([data],{type:name.endsWith('.json')?'application/json':'text/html'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);m.textContent=name+' gespeichert.'}catch(e){m.textContent='Herunterladen hat nicht geklappt.'}return}if(!dlns){m.textContent='Herunterladen ist hier nicht möglich.';return}try{await dlns.save({filename:name,data});m.textContent=name+' gespeichert.'}catch(e){m.textContent=e&&e.code==='declined'?'Abgebrochen.':'Herunterladen hat nicht geklappt'+(e&&e.code==='host_unavailable'?': bitte im Browser oder am Computer öffnen.':'.')}}
+function exportFile(mid){const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');offer('Rentenplaner '+ds+'.json',JSON.stringify({app:'rentenplaner',version:1,p:P,vars:VARS,chk:CHK,ts:LTS},null,1),mid)}
+async function importFile(f,mid){const m=$(mid);try{const d=JSON.parse(await f.text());if(!d||d.app!=='rentenplaner'||!d.p)throw 0;
+  P={...SAMPLE,...d.p,events:(d.p.events||[]).map(x=>({...x}))};let added=0,upd=0;
+  if(Array.isArray(d.vars))for(const v of d.vars){if(!v||!v.p||!v.name)continue;const i=VARS.findIndex(x=>x.name===v.name);if(i>=0){VARS[i]={name:v.name,p:v.p};upd++}else if(VARS.length<8){VARS.push({name:v.name,p:v.p});added++}}
+  VARS=VARS.filter(v=>!v.ex||(d.vars||[]).some(x=>x.name===v.name));curScen=-1;
+  if(d.chk){CHK=d.chk;try{localStorage.setItem(CKEY,JSON.stringify(CHK))}catch(_){}fillCheck()}
+  own=true;saveVars();update();m.textContent='Importiert: deine Angaben'+(added||upd?', '+(added?added+' neue':'')+(added&&upd?' und ':'')+(upd?upd+' aktualisierte':'')+' Szenarien':'')+'.'}
+  catch(_){m.textContent='Diese Datei ist kein Export des Rentenplaners.'}}
+$('dlJson').addEventListener('click',()=>exportFile('ioMsg'));
+$('upJson').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f,'ioMsg')});
+$('sExp').addEventListener('click',()=>exportFile('sMsg'));
+$('sImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f,'sMsg')});
+function parseNum(s){s=String(s||'').replace(/[€\s]/g,'');if(/,\d{1,2}$/.test(s)||/\.\d{3},/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');const n=parseFloat(s);return isFinite(n)?n:NaN}
+$('upDepot').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const txt=(await f.text()).replace(/^\uFEFF/,'');let val=0,cost=0,hasCost=false,rows=0;
+  if(/^\s*[\[{]/.test(txt)){const j=JSON.parse(txt),arr=Array.isArray(j)?j:(j.positions||j.depots||[j]);for(const r of arr){const ks=Object.keys(r);const vk=ks.find(k=>/^(wert|marktwert|kurswert|depotwert|value|market_?value|current_?value)$/i.test(k)),ck=ks.find(k=>/^(einstand|einstandswert|kaufwert|cost|cost_?basis|invested)$/i.test(k));if(vk){val+=+r[vk]||0;rows++}if(ck){cost+=+r[ck]||0;hasCost=true}}}
+  else{const lines=txt.split(/\r?\n/).filter(l=>l.trim());const sep=(lines[0].match(/;/g)||[]).length>=(lines[0].match(/,/g)||[]).length?';':(lines[0].includes('\t')?'\t':',');const head=lines[0].split(sep).map(h=>h.replace(/"/g,'').trim().toLowerCase());
+    const vi=head.findIndex(h=>/(marktwert|kurswert|depotwert|aktueller wert|^wert|value)/.test(h)),ci=head.findIndex(h=>/(einstand|kaufwert|kaufkurs.*wert|cost|investiert)/.test(h));if(vi<0)throw 0;
+    for(const l of lines.slice(1)){const c=l.split(sep).map(x=>x.replace(/"/g,'').trim());const v=parseNum(c[vi]);if(isFinite(v)){val+=v;rows++}if(ci>=0){const k=parseNum(c[ci]);if(isFinite(k)){cost+=k;hasCost=true}}}}
+  if(!rows||!(val>0))throw 0;P.depot=Math.round(val);if(hasCost)P.basis=Math.round(Math.min(cost,val));own=true;update();$('ioMsg').textContent='Übernommen: '+rows+' Positionen, Depot '+eur(val)+(hasCost?', eingezahlt '+eur(cost):', Einstandswert unverändert')+'.'}
+  catch(_){$('ioMsg').textContent='In der Datei wurde keine Spalte für den Depotwert gefunden. Erwartet wird eine Kopfzeile mit „Wert“, „Marktwert“ oder „Kurswert“ und optional „Einstand“ oder „Kaufwert“.'}});
+$('dlReport').addEventListener('click',()=>{
+  const d=new Date(),ds=d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear();
+  const rows=[...document.querySelectorAll('#glance>div,#facts>div')].map(x=>{const ps=x.children;return '<tr><td>'+esc(ps[0]?.textContent||'')+'</td><td><b>'+esc(ps[1]?.textContent||'')+'</b></td><td>'+esc(ps[2]?.textContent||'')+'</td></tr>'}).join('');
+  const chips=[...document.querySelectorAll('#cards .card')].map(x=>'<li><b>'+esc(x.querySelector('h3')?.textContent||'')+':</b> '+esc(x.querySelector('.sum')?.textContent||'')+'</li>').join('');
+  const mat=$('matrix').outerHTML;
+  const vars=[...document.querySelectorAll('#vrows .vrow:not(.head)')].map(r=>'<li>'+esc(r.querySelector('.vname')?.textContent||'')+': '+esc(r.querySelector('.val')?.textContent||'')+'</li>').join('');
+  const notes=[...document.querySelectorAll('#notes li')].map(x=>'<li>'+esc(x.textContent)+'</li>').join('');
+  const rk=RISKS.find(r=>r[0]===P.risk);
+  const html='<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Rentenplaner Bericht '+ds+'</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:32px auto;padding:0 16px;color:#111}h1{font-size:30px;margin:0}h2{font-size:19px;margin:26px 0 6px}.big{font-size:44px;font-weight:700;margin:8px 0}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}td.ok{background:#b8f5d0}.muted{color:#555}@media print{body{margin:0}}</style></head><body>'
+   +'<h1>Rentenplaner</h1><p class="muted">Stand '+ds+'. Historische Simulation, Werte in heutiger Kaufkraft. Keine Anlageberatung.</p>'
+   +'<p>'+esc($('heroLab').textContent)+' bei '+esc(rk?rk[1]:'')+' Sicherheit</p><div class="big">'+esc($('heroNum').textContent)+'</div><p>'+esc($('verdict').textContent)+' '+esc($('earliest').textContent)+'</p><p>'+esc($('heroNote').textContent)+'</p>'
+   +'<h2>Kennzahlen</h2><table>'+rows+'</table><h2>Ab wann reicht es?</h2>'+mat+(vars?'<h2>Varianten</h2><ul>'+vars+'</ul>':'')+'<h2>Eingaben</h2><ul>'+chips+'</ul><h2>Annahmen</h2><ul class="muted">'+notes+'</ul></body></html>';
+  offer('Rentenplaner Bericht '+ds.replace(/\./g,'-')+'.html',html)});
+
+
+// ---------- verzögerte Berechnungen ----------
+let vt,ht;function scheduleVars(){clearTimeout(vt);if(curTab!=='vergleichen')return;vt=setTimeout(renderVars,350)}
+function scheduleHeavy(){clearTimeout(ht);$('matrix').style.opacity=.4;ht=setTimeout(()=>{
+  const maxR=P.end-5,earliest=earliestFor(P);
+  $('earliest').textContent=earliest===null?'Dein Wunschbudget klappt bis '+maxR+' mit dieser Sicherheit nicht.':earliest<=P.age?'Dein Wunschbudget wäre schon heute drin.':'Dein Wunschbudget klappt frühestens mit '+earliest+'.';
+  const rows=[];for(let r=Math.max(P.age,P.retire-3);r<=Math.min(maxR,P.retire+5);r++)rows.push(r);
+  $('matrix').innerHTML='<thead><tr><th>Ausstieg mit</th>'+RISKS.map(x=>'<th>'+x[1]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{const s=sorted(r).s;return '<tr class="'+(r===P.retire?'cur':'')+'"><td>'+r+'</td>'+RISKS.map(([k])=>{const v=q(s,k);return '<td class="'+(v>=P.goal?'ok':'')+'">'+(isFinite(v)?fmt(Math.round(v/10)*10):'–')+'</td>'}).join('')+'</tr>'}).join('')+'</tbody>';
+  $('matrix').style.opacity=1;scheduleVars();scheduleStrat()},view.rm?120:20)}
+
+// ---------- Bedienelemente Ergebnis ----------
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.risk=+b.dataset.r;update()});
+let rt;$('qRetire').addEventListener('input',e=>{P.retire=+e.target.value;$('qRetireOut').textContent=P.retire;clearTimeout(rt);rt=setTimeout(update,(P.bufPct>0||P.guard)?250:0)});
+let gt;$('qGoal').addEventListener('input',e=>{clearTimeout(gt);gt=setTimeout(()=>{const v=+e.target.value;if(v>=0){P.goal=v;update()}},300)});
+
+renderCards();renderEvents();
+update();
+showTab();
+}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>
