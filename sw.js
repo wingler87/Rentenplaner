@@ -1,5 +1,5 @@
 // Rentenplaner: offline nutzbar. Bei jeder neuen Version VERSION erhöhen.
-const VERSION = 'rentenplaner-2026-12-19';
+const VERSION = 'rentenplaner-2026-12-22';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
